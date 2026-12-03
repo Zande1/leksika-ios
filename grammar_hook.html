@@ -12,6 +12,7 @@
   var layer=null;
   b.addEventListener('click',function(e){
     e.stopPropagation();
+    if(typeof mode!=='undefined'&&mode==='loading')return;
     if(!layer){layer=document.createElement('div');layer.id='gramLayer';layer.innerHTML='<iframe src="grammar.html" title="Грамматика"></iframe>';document.body.appendChild(layer)}
     layer.hidden=false;
   });
