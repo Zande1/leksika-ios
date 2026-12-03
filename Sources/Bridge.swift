@@ -32,14 +32,27 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         let data = body["data"] as? [String: Any] ?? [:]
 
         switch type {
-        case "save":
-            if let text = body["data"] as? String { Store.save(text) }
+        case "load":
+            do { reply(id, true, try Store.loadAll()) }
+            catch { reply(id, false, ["message": error.localizedDescription]) }
 
-        case "saveLessons":
-            if let text = body["data"] as? String { Store.saveLessons(text) }
-
-        case "saveGrammar":
-            if let text = body["data"] as? String { Store.saveGrammar(text) }
+        case "save", "saveLessons", "saveGrammar":
+            guard let text = body["data"] as? String else {
+                reply(id, false, ["message": "Некорректные данные сохранения"]); break
+            }
+            let completion: (Result<Void, Error>) -> Void = { [weak self] result in
+                Task { @MainActor in
+                    switch result {
+                    case .success: self?.reply(id, true, true)
+                    case .failure(let error):
+                        if id == 0 { self?.web?.evaluateJavaScript("window.__saveFailed&&window.__saveFailed()") }
+                        self?.reply(id, false, ["message": error.localizedDescription])
+                    }
+                }
+            }
+            if type == "save" { Store.save(text, completion: completion) }
+            else if type == "saveLessons" { Store.saveLessons(text, completion: completion) }
+            else { Store.saveGrammar(text, completion: completion) }
 
         case "voices":
             reply(id, true, speaker.voices())
@@ -200,6 +213,27 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         let payload = (try? JSONSerialization.data(withJSONObject: ["v": value]))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "{\"v\":null}"
         web?.evaluateJavaScript("window.__nb(\(id),\(ok ? "true" : "false"),(\(payload)).v)")
+    }
+
+    private var checkpointTask: UIBackgroundTaskIdentifier = .invalid
+    func checkpoint() {
+        guard checkpointTask == .invalid else { return }
+        checkpointTask = UIApplication.shared.beginBackgroundTask(withName: "Сохранение прогресса") { [weak self] in
+            self?.finishCheckpoint()
+        }
+        // JS submits current state, including the currently visible sentence.
+        web?.callAsyncJavaScript("return await window.__flushState?.()", arguments: [:], in: nil, in: .page) { [weak self] _ in
+            Store.flush { DispatchQueue.main.async { self?.finishCheckpoint() } }
+        }
+    }
+    private func finishCheckpoint() {
+        guard checkpointTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(checkpointTask)
+        checkpointTask = .invalid
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // The new document obtains fresh files through load, never a startup snapshot.
+        webView.reload()
     }
 
     // MARK: Translation

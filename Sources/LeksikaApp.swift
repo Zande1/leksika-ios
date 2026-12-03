@@ -20,6 +20,7 @@ final class AppModel {
 }
 
 struct RootView: View {
+    @Environment(\.scenePhase) private var phase
     private var model: AppModel { AppModel.shared }
 
     var body: some View {
@@ -29,6 +30,9 @@ struct RootView: View {
             // Keeps one on-device EN→RU translation session alive for the bridge.
             .translationTask(model.translator.configuration) { session in
                 await AppModel.shared.translator.run(session: session)
+            }
+            .onChange(of: phase) { _, phase in
+                if phase != .active { model.bridge.checkpoint() }
             }
             // The Shortcuts app returns Claude's answer here (leksika://claude/...).
             .onOpenURL { url in
@@ -48,13 +52,6 @@ struct WebView: UIViewRepresentable {
         let controller = WKUserContentController()
         controller.add(bridge, name: "native")
         Store.keepLegacyCopyIfNeeded()
-        let initial = Store.loadValidJSON() ?? "null"
-        let lessons = Store.loadLessonsJSON() ?? "null"
-        let grammar = Store.loadGrammarJSON() ?? "null"
-        controller.addUserScript(WKUserScript(
-            source: "window.__NATIVE_DATA=\(initial);window.__NATIVE_LESSONS=\(lessons);window.__NATIVE_GRAMMAR=\(grammar);",
-            injectionTime: .atDocumentStart,
-            forMainFrameOnly: true))
         config.userContentController = controller
 
         let web = WKWebView(frame: .zero, configuration: config)
@@ -111,124 +108,3 @@ final class LocalSchemeHandler: NSObject, WKURLSchemeHandler {
 /// App data lives in Documents (visible in the Files app):
 /// leksika.json — words, progress and stats; leksika.lessons.json — lesson texts,
 /// kept apart so that marking a word does not rewrite every text.
-enum Store {
-    private static let queue = DispatchQueue(label: "leksika.store")
-    private static var backedUp = false
-    private static var copiedDay = ""
-
-    static var url: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("leksika.json")
-    }
-    static var prevURL: URL {
-        url.deletingLastPathComponent().appendingPathComponent("leksika.prev.json")
-    }
-
-    static var lessonsURL: URL {
-        url.deletingLastPathComponent().appendingPathComponent("leksika.lessons.json")
-    }
-    /// One-time copy of the old single-file format, made before lessons are split out.
-    static var legacyURL: URL {
-        url.deletingLastPathComponent().appendingPathComponent("leksika.backup-v1.json")
-    }
-
-    static func keepLegacyCopyIfNeeded() {
-        let fm = FileManager.default
-        if fm.fileExists(atPath: url.path), !fm.fileExists(atPath: lessonsURL.path),
-           !fm.fileExists(atPath: legacyURL.path) {
-            try? fm.copyItem(at: url, to: legacyURL)
-        }
-    }
-
-    /// Grammar trainer progress (grammar.html), separate from the reader's data.
-    static var grammarURL: URL {
-        url.deletingLastPathComponent().appendingPathComponent("leksika.grammar.json")
-    }
-
-    static func loadGrammarJSON() -> String? {
-        guard let data = try? Data(contentsOf: grammarURL), isValid(data) else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    static func saveGrammar(_ text: String) {
-        queue.async {
-            guard let data = text.data(using: .utf8), isValid(data) else { return }
-            try? data.write(to: grammarURL, options: .atomic)
-        }
-    }
-
-    static func loadLessonsJSON() -> String? {
-        guard let data = try? Data(contentsOf: lessonsURL), isValid(data) else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    static func saveLessons(_ text: String) {
-        queue.async {
-            guard let data = text.data(using: .utf8), isValid(data) else { return }
-            try? data.write(to: lessonsURL, options: .atomic)
-        }
-    }
-
-    private static func isValid(_ data: Data) -> Bool {
-        (try? JSONSerialization.jsonObject(with: data)) is [String: Any]
-    }
-
-    /// Returns the saved JSON text, falling back to the previous copy if the main file is damaged.
-    static func loadValidJSON() -> String? {
-        for candidate in [url, prevURL] {
-            if let data = try? Data(contentsOf: candidate), isValid(data),
-               let text = String(data: data, encoding: .utf8) {
-                return text
-            }
-        }
-        return nil
-    }
-
-    /// A dated copy of words, progress and grammar, made on the first save of a day.
-    /// Kept in Documents/Backups (visible in the Files app); the newest seven days stay.
-    private static func dailyCopy() {
-        let fm = FileManager.default
-        let root = url.deletingLastPathComponent().appendingPathComponent("Backups", isDirectory: true)
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        let name = formatter.string(from: Date())
-        if copiedDay == name { return }
-        let day = root.appendingPathComponent(name, isDirectory: true)
-        copiedDay = name
-        if fm.fileExists(atPath: day.path) { return }
-        do {
-            try fm.createDirectory(at: day, withIntermediateDirectories: true)
-        } catch {
-            return
-        }
-        for source in [url, grammarURL, lessonsURL] {
-            if fm.fileExists(atPath: source.path) {
-                try? fm.copyItem(at: source, to: day.appendingPathComponent(source.lastPathComponent))
-            }
-        }
-        if let names = try? fm.contentsOfDirectory(atPath: root.path) {
-            let dated = names.filter { $0.count == 10 }.sorted()
-            for old in dated.dropLast(7) {
-                try? fm.removeItem(at: root.appendingPathComponent(old))
-            }
-        }
-    }
-
-    static func save(_ text: String) {
-        queue.async {
-            guard let data = text.data(using: .utf8),
-                  let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
-            let fm = FileManager.default
-            // Never replace a file that still holds the lesson texts before they are saved separately.
-            if object["lessons"] == nil, !fm.fileExists(atPath: lessonsURL.path) { return }
-            if !backedUp, fm.fileExists(atPath: url.path) {
-                try? fm.removeItem(at: prevURL)
-                try? fm.copyItem(at: url, to: prevURL)
-                backedUp = true
-            }
-            dailyCopy()
-            try? data.write(to: url, options: .atomic)
-        }
-    }
-}
