@@ -427,7 +427,7 @@ const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const fmtN=n=>Number(n||0).toLocaleString('ru-RU');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const NATIVE=!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.native);
-const NB={seq:0,cb:new Map(),
+const NB={seq:Math.floor(Date.now()*1000+Math.random()*1000),cb:new Map(),
   call(type,data,ms){return new Promise((res,rej)=>{const id=++this.seq;this.cb.set(id,{res,rej});if(ms)setTimeout(()=>{if(this.cb.delete(id))rej({code:'timeout'})},ms);try{window.webkit.messageHandlers.native.postMessage({id,type,data})}catch(e){this.cb.delete(id);rej({code:'bridge'})}})},
   post(type,data){try{window.webkit.messageHandlers.native.postMessage({id:0,type,data})}catch(e){}}};
 window.__nb=(id,ok,val)=>{const c=NB.cb.get(id);if(!c)return;NB.cb.delete(id);ok?c.res(val):c.rej(val||{})};
@@ -604,24 +604,54 @@ function saveDay(){
 
 /* ---- local fallback ---- */
 let lsWarned=false, lessonsDirty=true;
-/* native: lesson texts live in their own file and are rewritten only when a lesson changes */
+let nativeSaveChain=Promise.resolve();
+function sessionData(){
+  if(!session)return null;
+  return {...session,again:[...session.again]};
+}
+function restoreSession(saved){
+  if(!saved||!Array.isArray(saved.q)||!Number.isInteger(saved.i)||saved.i<0||saved.i>saved.q.length)return null;
+  if(!saved.q.every(k=>typeof k==='string'&&S.words.has(k)))return null;
+  return {...saved,again:new Set(saved.again||[])};
+}
+window.__saveFailed=()=>toast('Не удалось сохранить прогресс. Не удаляй приложение. Попробуй ещё раз.',null,null,8000);
 function persistNow(){
   clearTimeout(persistLocal.t);persistLocal.t=null;
-  if(mode!=='local')return;
+  if(mode!=='local')return Promise.resolve();
+  const data={v:3,words:Object.fromEntries(S.words),kn:Object.fromEntries(S.kn),prog:S.prog,days:S.days,reviewSession:sessionData()};
   if(NATIVE){
-    if(lessonsDirty){lessonsDirty=false;NB.post('saveLessons',JSON.stringify(Object.fromEntries(S.lessons)))}
-    NB.post('save',JSON.stringify({v:3,words:Object.fromEntries(S.words),kn:Object.fromEntries(S.kn),prog:S.prog,days:S.days}));return}
-  const all={lessons:Object.fromEntries(S.lessons),words:Object.fromEntries(S.words),kn:Object.fromEntries(S.kn),prog:S.prog,days:S.days};
-  const ok=LS.set('lx2',all);
+    const text=JSON.stringify(data);
+    const lessons=lessonsDirty?JSON.stringify(Object.fromEntries(S.lessons)):null;
+    // Pending local journal is cleared only after both native writes acknowledge success.
+    LS.set('lx-native-pending',{data,lessons:lessons?JSON.parse(lessons):null});
+    nativeSaveChain=nativeSaveChain.catch(()=>{}).then(async()=>{
+      if(lessons!==null)await NB.call('saveLessons',lessons,15000);
+      await NB.call('save',text,15000);
+      if(lessons!==null&&JSON.stringify(Object.fromEntries(S.lessons))===lessons)lessonsDirty=false;
+      const pending=LS.get('lx-native-pending',null);
+      if(pending&&JSON.stringify(pending.data)===text)try{localStorage.removeItem('lx-native-pending')}catch(e){}
+    });
+    nativeSaveChain.catch(()=>{lessonsDirty=true;window.__saveFailed()});
+    return nativeSaveChain;
+  }
+  const ok=LS.set('lx2',{...data,lessons:Object.fromEntries(S.lessons)});
   if(!ok&&!lsWarned){lsWarned=true;toast('Память браузера переполнена — сделай резервную копию во вкладке «Прогресс».')}
+  return Promise.resolve();
 }
 function persistLocal(){
   if(mode!=='local')return;
   clearTimeout(persistLocal.t);
   persistLocal.t=setTimeout(persistNow,300);
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&persistLocal.t)persistNow()});
-addEventListener('pagehide',()=>{if(persistLocal.t)persistNow()});
+window.__flushState=()=>{
+  clearTimeout(posTimer);
+  savePos(true);flushSec();
+  const frame=document.querySelector('#gramLayer iframe');
+  if(frame)try{frame.contentWindow.flushAct?.();frame.contentWindow.saveNow?.()}catch(e){}
+  return persistNow();
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)window.__flushState()});
+addEventListener('pagehide',()=>window.__flushState());
 
 /* ---- init ---- */
 async function init(){
@@ -633,15 +663,23 @@ async function init(){
   }
   if(db)initDb();else initLocal();
 }
-function initLocal(){
+async function initLocal(){
+  if(NATIVE){
+    try{
+      const fresh=await NB.call('load',{},15000);
+      window.__NATIVE_DATA=fresh.data;window.__NATIVE_LESSONS=fresh.lessons;window.__NATIVE_GRAMMAR=fresh.grammar;
+    }catch(e){loadErr='Не удалось прочитать сохранённые данные. Они не изменены. Перезапусти приложение.';renderView();return}
+  }
   mode='local';
-  let data=NATIVE?(window.__NATIVE_DATA||null):LS.get('lx2',null);
+  const pending=NATIVE?LS.get('lx-native-pending',null):null;
+  let data=NATIVE?(pending&&pending.data||window.__NATIVE_DATA||null):LS.get('lx2',null);
   if(!data){const old=LS.get('lx-data',null);
     if(old){data={lessons:old.lessons||{},words:old.words||{},kn:Object.fromEntries((old.known||[]).map(k=>[k,1])),prog:{},days:(old.stats&&old.stats.days)||{}}}}
-  const natL=NATIVE&&window.__NATIVE_LESSONS&&typeof window.__NATIVE_LESSONS==='object'?window.__NATIVE_LESSONS:null;
+  const natL=NATIVE?(pending&&pending.lessons||window.__NATIVE_LESSONS||null):null;
   if(!data&&natL)data={};
   if(data){S.lessons=new Map(Object.entries(natL||data.lessons||{}));S.words=new Map(Object.entries(data.words||{}));S.kn=new Map(Object.entries(data.kn||{}));S.prog=data.prog||{};S.days=data.days||{}}
   else S.lessons.set('sample',{title:SAMPLE.title,text:SAMPLE.text,created:Date.now()});
+  session=restoreSession(data&&data.reviewSession);
   dayRec();tidyOnce();lemmaOnce();persistLocal();renderView();
 }
 function initDb(){
@@ -1026,7 +1064,7 @@ let view=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';
 let curLesson=LS.get('lx-lesson',null), parsed=null, session=null;
 /* for the grammar trainer, which runs in a frame inside this page */
 Object.defineProperty(window,'__lxS',{get(){return S}});Object.defineProperty(window,'__lxLesson',{get(){return curLesson&&S.lessons.get(curLesson)||null}});
-addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEWS.includes(v)&&v!==view){if(view==='read')savePos(true);view=v;stopReading();closeSheet();session=null;renderView();if(view!=='read')scrollTo(0,0)}});
+addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEWS.includes(v)&&v!==view){if(view==='read')savePos(true);view=v;stopReading();closeSheet();session=null;persistNow();renderView();if(view!=='read')scrollTo(0,0)}});
 document.querySelectorAll('nav.tabs button[data-go]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.go});
 
 /* ---- settings kept on the device ---- */
@@ -1366,7 +1404,7 @@ function nextPage(auto){
   const add=Math.max(0,pg.to-rd0);if(add)bump('read',add);
   const tm=timedPage(add);
   setProg(id,{rd:Math.max(rd0,pg.to),pos:pages[from+1].from});
-  showPage(from+1);lastPos=pages[pageIdx].from;paintWords();renderReaderStats();
+  showPage(from+1);lastPos=pages[pageIdx].from;persistNow();paintWords();renderReaderStats();
   if(!auto){scrollTo(0,0);
     if(keys.length)toast(`отмечено известными: ${keys.length} · прочитано +${fmtN(add)}`,'Отменить',()=>{setKn(keys,0);if(add)bump('read',-add);if(tm){bump('tw',-tm.w);bump('ts',-tm.s)}setProg(id,{rd:rd0,pos:pg.from});if(curLesson===id&&view==='read'){showPage(from);paintWords();renderReaderStats();scrollTo(0,0)}})}
 }
@@ -1950,7 +1988,7 @@ function renderCards(){
   const ss=session;const {q,i,total,done}=ss;
   if(i>=q.length){
     $('#view').innerHTML=`<div class="panel" style="align-items:flex-start"><div class="big-num">${ss.right}/${ss.right+ss.wrong}</div><div class="muted">правильных ответов${ss.up?` · уровень вырос у ${ss.up}`:''}${ss.learned?` · выучено ✓: ${ss.learned}`:''}</div>${ss.ahead?'<div class="small muted">Это было повторение заранее — уровни за него не растут.</div>':''}<button class="btn primary" id="endS">Готово</button></div>`;
-    $('#endS').onclick=()=>{session=null;renderView()};return;
+    $('#endS').onclick=()=>{session=null;persistNow();renderView()};return;
   }
   const w=S.words.get(q[i]);if(!w){ss.i++;renderCards();return}
   if(!ss.cur||ss.cur.k!==w.k){
@@ -1992,7 +2030,7 @@ function renderCards(){
   document.querySelectorAll('#view .card .cw').forEach(e=>e.onclick=()=>openSheet(e.dataset.k,e.textContent,w.ctx,null,false));
   $('#cSpk')&&($('#cSpk').onclick=()=>speak(w.w||w.k));
   $('#ctxShow')&&($('#ctxShow').onclick=()=>{c.ctxOpen=true;renderCards()});
-  $('#quit').onclick=()=>{session=null;renderView()};
+  $('#quit').onclick=()=>{session=null;persistNow();renderView()};
   const answer=ok=>{
     if(Date.now()<gradeLock)return;gradeLock=Date.now()+300;
     const cur=S.words.get(c.k);if(!cur)return;
@@ -2002,16 +2040,17 @@ function renderCards(){
     if(ok)ss.right++;else ss.wrong++;
     if(r.leveled)ss.up++;if(r.w.status===5&&r.leveled)ss.learned++;
     if(!ok&&!ss.again.has(cur.k)){ss.again.add(cur.k);const lo=Math.min(q.length,ss.i+4);q.splice(lo+Math.floor(Math.random()*(q.length-lo+1)),0,cur.k);ss.total++}
+    persistNow();
     if(LS.get('lx-autospeak',true)&&(c.mode==='choice'||ru))speak(cur.w||cur.k);
   };
   document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{if(c.answered!==null)return;const n=+b.dataset.o;c.answered=n;answer(c.opts[n].ok);renderCards()});
   $('#reveal')&&($('#reveal').onclick=()=>{c.revealed=true;renderCards();if(ru&&LS.get('lx-autospeak',true))speak(w.w||w.k)});
   document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{if(c.answered!==null)return;c.answered=+b.dataset.r;answer(b.dataset.r==='1');renderCards()});
-  $('#next')&&($('#next').onclick=()=>{if(Date.now()<gradeLock)return;gradeLock=Date.now()+250;ss.i++;ss.done++;ss.cur=null;renderCards();speakCurrent()});
-  $('#knowIt')&&($('#knowIt').onclick=()=>{const cur=S.words.get(c.k);if(!cur)return;saveLinked({...cur,status:5,streak:0,due:Date.now()+60*864e5},siblings(cur.k));ss.learned++;ss.i++;ss.done++;ss.cur=null;renderCards();speakCurrent()});
+  $('#next')&&($('#next').onclick=()=>{if(Date.now()<gradeLock)return;gradeLock=Date.now()+250;ss.i++;ss.done++;ss.cur=null;persistNow();renderCards();speakCurrent()});
+  $('#knowIt')&&($('#knowIt').onclick=()=>{const cur=S.words.get(c.k);if(!cur)return;saveLinked({...cur,status:5,streak:0,due:Date.now()+60*864e5},siblings(cur.k));ss.learned++;ss.i++;ss.done++;ss.cur=null;persistNow();renderCards();speakCurrent()});
 }
 function speakCurrent(){const s=session;if(!s||s.i>=s.q.length||(s.cur&&s.cur.dir==='ru')||!LS.get('lx-autospeak',true))return;const w=S.words.get(s.q[s.i]);if(w)speak(w.w||w.k)}
-function startSession(keys,ahead){keys=shuffle(oneFormEach(keys).slice());if(!keys.length)return;session={q:keys,i:0,total:keys.length,done:0,again:new Set(),ahead:!!ahead,right:0,wrong:0,up:0,learned:0,cur:null};renderCards();speakCurrent()}
+function startSession(keys,ahead){keys=shuffle(oneFormEach(keys).slice());if(!keys.length)return;session={q:keys,i:0,total:keys.length,done:0,again:new Set(),ahead:!!ahead,right:0,wrong:0,up:0,learned:0,cur:null};persistNow();renderCards();speakCurrent()}
 
 /* ================= progress (real data only) ================= */
 const STEPS=[0,250,500,1000,2000,3000,5000,8000,12000,16000,20000];
@@ -2189,6 +2228,7 @@ init();
   var layer=null;
   b.addEventListener('click',function(e){
     e.stopPropagation();
+    if(typeof mode!=='undefined'&&mode==='loading')return;
     if(!layer){layer=document.createElement('div');layer.id='gramLayer';layer.innerHTML='<iframe src="grammar.html" title="Грамматика"></iframe>';document.body.appendChild(layer)}
     layer.hidden=false;
   });
