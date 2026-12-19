@@ -82,6 +82,7 @@ function recallMode(it,base,s){
  return ['be1','was','ps3','pc1','past2'].includes(it.u)&&/^(am|is|are|was|were|do|does|did)$/i.test(it.ans[0])?'gap':it.t
 }
 function courseCheck(it,typed,answers=it.ans){
+ if(/\b(?:will|can)n't\b/i.test(String(typed).replace(/[’‘]/g,"'")))return {res:'bad'}
  if(it.u==='punct'&&['fix','gap','tr','dict','text'].includes(it.t)){
   const clean=x=>x.trim().replace(/[’‘]/g,"'").replace(/\s+/g,' ').replace(/\s*([,;:])/g,'$1').replace(/[.!?]+$/,'')
   return {res:answers.some(a=>clean(a)===clean(typed))?'ok':'bad'}

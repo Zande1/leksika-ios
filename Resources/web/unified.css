@@ -105,3 +105,10 @@ nav.tabs button[aria-current=page] svg{color:var(--accent)}
 #lx-studio .grid .btn:disabled::after{display:none}
 #lx-studio .grid .btn{overflow-wrap:anywhere}
 #lx-studio .grid .btn#lx-plan6{background:var(--accent-soft);color:var(--accent)}
+.clinic{display:grid;gap:12px;margin:12px 0;overflow-wrap:anywhere;line-height:1.45}
+.clinic .clinicTag{font-weight:750;color:var(--accent);font-size:14px}
+.clinic b{display:block;font-size:17px;margin:3px 0}
+.clinic .linkbtn{padding:9px 10px 6px 0;min-height:40px;text-align:left;margin:0}
+.clinic .big{margin:0}
+.clinic summary{cursor:pointer;padding:7px 0}
+.clinic details>div,.clinic>div+div:not(:nth-child(2)){border-top:1px solid var(--line);padding-top:12px}

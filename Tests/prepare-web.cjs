@@ -58,3 +58,29 @@ if(!html.includes('course-engine.js')){
  change("if(why&&r.res!=='ok')h+=", "if(why&&r.res==='ok')h+='<details class=\"ruleHelp\"><summary>Почему так?</summary>'+esc(why)+'</details>';if(why&&r.res!=='ok')h+=")
  fs.writeFileSync(path,html)
 }
+if(!html.includes('src="clinic.js"')){
+ for(const [a,b] of [
+  ['const NPRACT=ITEMS.size','let NPRACT=ITEMS.size'],
+  ['<script src="course-ui.js">','<script src="clinic.js"></script><script src="course-ui.js">'],
+  ['if(view.name==="unit")arrangeUnit();','if(view.name==="unit")arrangeUnit();showClinic();'],
+  ['rememberQuestion(s,it);','noteAttempt(s,r);rememberQuestion(s,it);'],
+  ['function override(){','function override(){undoClinic(session.state);'],
+  ['if(d.length)startSession({kind:\'review\',q:shuffle(d)})',`const focus=clinicQueue(clinicRanks().filter(x=>!x.wait),3).filter(id=>!d.includes(id))
+  if(d.length||focus.length)startSession({kind:'review',q:shuffle([...d,...focus])})`],
+  ['if(wasDue&&!s.state.helped&&s.kind===\'review\')',"if(wasDue&&!s.state.helped&&s.kind==='review'&&!clinicRanks().some(x=>x.key===skillKey(it)))"]
+ ]){
+  if(!html.includes(a))throw Error('Missing clinic hook '+a)
+  html=html.replace(a,()=>b)
+ }
+ fs.writeFileSync(path,html)
+}
+if(!html.includes('delete S.clinic;')){
+ html=html.replace('S.log=[];S.tests={};delete S.curs;', 'S.log=[];S.tests={};delete S.clinic;delete S.curs;')
+ fs.writeFileSync(path,html)
+}
+if(!html.includes('clinicTransfer(s);')){
+ const hook="$('#doneBtn').onclick=()=>{const k=s.kind"
+ if(!html.includes(hook))throw Error('Missing clinic summary')
+ html=html.replace(hook,()=> 'clinicTransfer(s);'+hook)
+ fs.writeFileSync(path,html)
+}
