@@ -413,7 +413,7 @@ details.how summary{cursor:pointer;font-weight:600}
 <div id="sheetRoot"></div>
 <div class="toast" id="toast" hidden></div>
 
-<link rel="stylesheet" href="studio.css"><script src="fsrs.js"></script><script src="studio.js"></script><script>
+<link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="unified.css"><script src="fsrs.js"></script><script src="studio.js"></script><script>
 "use strict";
 /* ================= helpers ================= */
 const $=(s,r=document)=>r.querySelector(s);
@@ -1058,14 +1058,88 @@ function buildParts(r){
 }
 
 /* ================= routing / render ================= */
-const VIEWS=['today','library','book','read','words','cards','progress'];
-const TAB_OF={cards:'words',progress:'today',book:'library'};
+const VIEWS=['grammar','practice','settings','today','library','book','read','words','cards','progress'];
+const TAB_OF={settings:"today",read:"library",cards:'words',progress:'today',book:'library'};
 let view=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';
 let curLesson=LS.get('lx-lesson',null), parsed=null, session=null;
 /* for the grammar trainer, which runs in a frame inside this page */
 Object.defineProperty(window,'__lxS',{get(){return S}});Object.defineProperty(window,'__lxLesson',{get(){return curLesson&&S.lessons.get(curLesson)||null}});
-addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEWS.includes(v)&&v!==view){if(view==='read')savePos(true);view=v;stopReading();closeSheet();session=null;persistNow();renderView();if(view!=='read')scrollTo(0,0)}});
-document.querySelectorAll('nav.tabs button[data-go]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.go});
+// Shared phone navigation. The live grammar view stays mounted between tabs.
+const paths={
+ today:'M3 11 12 3 21 11V21H15V14H9V21H3Z',
+ library:'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21',
+ grammar:'M4 4H20V20H4Z M8 9H16 M8 13H14 M8 17H11',
+ words:'M3 7H17V21H3Z M7 3H21V17 M7 12H13 M7 16H11',
+ practice:'M3 10V14 M7 6V18 M12 2V22 M17 6V18 M21 10V14',
+ settings:'M3 6H8M12 6H21M3 18H13M17 18H21M12 6A2 2 0 1 1 8 6A2 2 0 1 1 12 6M17 18A2 2 0 1 1 13 18A2 2 0 1 1 17 18',
+ arrow:'M9 5L16 12L9 19',progress:'M5 19V12M12 19V5M19 19V9'
+}
+function glyph(k){return '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'}
+function jump(target){
+ if(view!==target)location.hash=target
+ else if(target==='grammar')$('#gramLayer iframe')?.contentWindow?.courseHome?.()
+ else{Studio.close();renderView();scrollTo(0,0)}
+}
+function dashboard(){
+ const v=$('#view'),r=S.days[today()]||{},g=gramInfo()||{},count=dueKeys().length
+ const lesson=S.lessons.get(curLesson),info=LS.get('lx-course-summary',{})
+ $('#title').textContent='Сегодня'
+ $('#topActions').innerHTML='<button class="icon-btn" aria-label="Настройки" id="prefs">'+glyph('settings')+'</button>'
+ $('#prefs').onclick=()=>jump('settings')
+ const row=(icon,title,sub,route)=>'<button class="hub-row" data-route="'+route+'"><i>'+glyph(icon)+'</i><span><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></span>'+glyph('arrow')+'</button>'
+ const progress=lesson?Math.min(100,Math.round((S.prog[curLesson]?.pos||0)/Math.max(1,lessonInfo(curLesson).total)*100)):0
+ v.innerHTML='<div class="eyebrow">'+esc(new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}))+(NATIVE?'':' · Веб-демо')+'</div>'+
+ '<button class="focus-card" id="resume"><small>'+(lesson?'Чтение · '+progress+'%':'Библиотека')+'</small><strong>'+esc(lesson?.title||'Выбери текст')+'</strong><span>'+(lesson?(progress?'Продолжить':'Читать'):'К текстам')+glyph('arrow')+'</span></button>'+
+ '<h2 class="section-name">Занятия</h2><div class="stack">'+
+ row('grammar','Грамматика',info.title||'Курс от A1 до C2','grammar')+
+ row('words','Карточки',session?'Продолжить · '+session.i+' из '+session.q.length:count?'К повторению · '+count:'Открыть колоду','cards')+
+ row('practice','Практика','Аудирование, письмо и диалоги','practice')+'</div>'+
+ '<h2 class="section-name">За сегодня</h2><button class="daily" data-route="progress"><span><b>'+fmtN(r.read||0)+'</b>слов прочитано</span><span><b>'+(r.reviews||0)+'</b>карточек</span><span><b>'+(g.n||0)+' / '+(g.goal||20)+'</b>грамматика</span>'+glyph('arrow')+'</button>'
+ $('#resume').onclick=()=>lesson?openLesson(curLesson):jump('library')
+ v.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>jump(b.dataset.route))
+}
+function preferences(){
+ renderToday()
+ const box=$('#view .keep-open')
+ $('#view').replaceChildren(box)
+ $('#title').textContent='Настройки'
+ $('#topActions').innerHTML='<button class="btn sm" id="homeButton">Готово</button>'
+ $('#homeButton').onclick=()=>jump('today')
+ box.querySelector('h2').textContent='Оформление и чтение'
+ box.insertAdjacentHTML('beforebegin','<button class="hub-row" id="apiPrefs"><i>'+glyph('practice')+'</i><span><b>Голос и ИИ</b><small>Озвучка, ключи, бюджет и FSRS</small></span>'+glyph('arrow')+'</button>')
+ $('#apiPrefs').onclick=Studio.config
+}
+function grammarScreen(){
+ let layer=$('#gramLayer')
+ if(!layer){
+  layer=document.createElement('section');layer.id='gramLayer'
+  layer.innerHTML='<iframe title="Темы и упражнения по грамматике" src="grammar.html"></iframe>'
+  document.body.append(layer)
+ }
+ layer.hidden=false
+}
+window.__closeGrammar=()=>jump('today')
+function practiceScreen(){Studio.home()}
+function pageTools(){
+ const top=$('#topActions')
+ if(view==='read'){
+  const b=document.createElement('button');b.className='icon-btn';b.ariaLabel='К библиотеке';b.innerHTML=glyph('library')
+  b.onclick=()=>jump('library');top.prepend(b)
+ }
+ if(view==='library'&&S.lessons.has(curLesson)){
+  const b=document.createElement('button');b.className='btn sm';b.textContent='Продолжить';b.onclick=()=>openLesson(curLesson);top.append(b)
+ }
+ if(view==='progress'){
+  const b=document.createElement('button');b.className='btn sm';b.textContent='Сегодня';b.onclick=()=>jump('today');top.prepend(b)
+ }
+}
+
+addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEWS.includes(v)&&v!==view){if(view==='read')savePos(true);if(view==='grammar')$('#gramLayer iframe')?.contentWindow?.leaveCourse?.();Studio.close();view=v;stopReading();closeSheet();persistNow();renderView();if(view!=='read')scrollTo(0,0)}});
+const navHost=$('nav.tabs .in'),oldBadge=$('#dueBadge')
+navHost.innerHTML=Object.entries({today:'Сегодня',library:'Чтение',grammar:'Грамматика',words:'Слова',practice:'Практика'}).map(([k,l])=>'<button data-go="'+k+'" '+(k==='grammar'?'id="gramTab"':'')+'>'+glyph(k)+l+'</button>').join('')
+navHost.querySelector('[data-go="words"]').append(oldBadge)
+navHost.querySelectorAll('button').forEach(b=>b.onclick=()=>jump(b.dataset.go))
+
 
 /* ---- settings kept on the device ---- */
 const autoKnown=()=>LS.get('lx-autoknown',true), autoLingq=()=>LS.get('lx-autolingq',true);
@@ -1120,9 +1194,9 @@ function renderToday(){
       <div class="setrow"><span>Нажатие на слово сразу добавляет его в изучаемые<div class="d">Если выключить, слово добавится, только когда выберешь ему уровень.</div></span><button class="sw" data-sw="lx-autolingq" aria-pressed="${autoLingq()}" aria-label="Сразу добавлять слово в изучаемые"></button></div>
     </div>`;
   document.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>{const k=b.dataset.next;if(k==='grammar'){const gt=document.getElementById('gramTab');if(gt)gt.click()}else location.hash=k});
-  document.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{LS.set('lx-theme',b.dataset.th);applyTheme();renderToday()});
-  document.querySelectorAll('[data-ai]').forEach(b=>b.onclick=()=>{LS.set('lx-ai',b.dataset.ai);renderToday()});
-  document.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>{LS.set(b.dataset.sw,b.getAttribute('aria-pressed')!=='true');renderToday()});
+  document.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{LS.set('lx-theme',b.dataset.th);applyTheme();preferences()});
+  document.querySelectorAll('[data-ai]').forEach(b=>b.onclick=()=>{LS.set('lx-ai',b.dataset.ai);preferences()});
+  document.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>{LS.set(b.dataset.sw,b.getAttribute('aria-pressed')!=='true');preferences()});
   $('#scTest')&&($('#scTest').onclick=async()=>{const r=$('#scRes');r.innerHTML='<span class="spin"></span> Жду ответ…';
     /* a code word shows the question really reached the assistant, not just that the shortcut ran */
     try{const t=await askClaude('Это проверка связи из приложения для изучения английского. Ответь ровно одним словом: LEKSIKA-OK');
@@ -1162,8 +1236,12 @@ function renderView(){
   const v=$('#view');
   if(mode==='loading'){$('#title').textContent='Лексика';v.innerHTML=`<div class="empty">${loadErr?esc(loadErr):'<span class="spin"></span> Загружаю тексты и слова…'}</div>`;return}
   updateBadge();
-  ({today:renderToday,library:renderLibrary,book:renderBook,read:renderReader,words:renderWords,cards:renderCards,progress:renderProgress})[view]();
-  Studio.attach();syncPlayer();
+  document.body.classList.toggle('courseOn',view==='grammar')
+  document.body.classList.toggle('practiceOn',view==='practice')
+  if($('#gramLayer'))$('#gramLayer').hidden=view!=='grammar'
+  if(view==='grammar'||view==='practice')v.replaceChildren()
+  ;({today:dashboard,grammar:grammarScreen,practice:practiceScreen,settings:preferences,library:renderLibrary,book:renderBook,read:renderReader,words:renderWords,cards:renderCards,progress:renderProgress})[view]();
+  pageTools();syncPlayer();
   if(offline)v.insertAdjacentHTML('afterbegin','<div class="banner" id="offBanner">Нет связи — показаны сохранённые данные. Изменения отправятся, когда интернет вернётся.</div>');
 }
 
@@ -1497,7 +1575,7 @@ ${chapterText()}`));
 function renderReader(){
   stopReading();
   const l=curLesson&&S.lessons.get(curLesson);
-  if(!l){$('#title').textContent='Чтение';$('#view').innerHTML='<div class="empty">Выбери текст во вкладке «Тексты».</div>';spans=[];return}
+  if(!l){$('#title').textContent='Чтение';$('#view').innerHTML='<div class="empty">Выбери текст в библиотеке.</div>';spans=[];return}
   $('#title').textContent=l.title;
   $('#topActions').innerHTML=`<button class="icon-btn" id="fsDown" aria-label="Мельче">A−</button><button class="icon-btn" id="fsUp" aria-label="Крупнее">A+</button>`;
   parsed=parseText(l.text||'');
@@ -2213,28 +2291,5 @@ $('#backupIn').onchange=async e=>{
 /* ================= misc ================= */
 addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet)closeSheet()});
 window.LXStudio=Studio;init();
-</script>
-<!-- grammar-hook: adds the «Грамматика» tab; the trainer lives in grammar.html and opens in a frame so Лексика keeps its state -->
-<style>
-#gramLayer{position:fixed;inset:0;z-index:100;background:var(--bg);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box}
-#gramLayer iframe{display:block;width:100%;height:100%;border:0;background:var(--bg)}
-</style>
-<script>
-(function(){
-  var nav=document.querySelector('nav.tabs .in');if(!nav)return;
-  var b=document.createElement('button');b.type='button';b.id='gramTab';
-  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V6a2 2 0 0 1 2-2h13v13H6a2 2 0 0 0-2 2zm0 0a2 2 0 0 0 2 2h13"/><path d="M9 9h6M9 13h4"/></svg>Грамматика';
-  nav.appendChild(b);
-  var layer=null;
-  b.addEventListener('click',function(e){
-    e.stopPropagation();
-    if(typeof mode!=='undefined'&&mode==='loading')return;
-    if(!layer){layer=document.createElement('div');layer.id='gramLayer';layer.innerHTML='<iframe src="grammar.html" title="Грамматика"></iframe>';document.body.appendChild(layer)}
-    layer.hidden=false;
-  });
-  window.__closeGrammar=function(){if(layer)layer.hidden=true;try{if(view==='today')renderView()}catch(e){}};
-  /* the start screen shows a grammar card only once this tab exists */
-  try{if(view==='today'&&mode!=='loading')renderView()}catch(e){}
-})();
 </script>
 </body></html>

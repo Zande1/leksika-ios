@@ -45,7 +45,11 @@ function show(title,html){
  stopReading();stop=false
  panel=document.createElement('section');panel.id='lx-studio';panel.dataset.keepAi=''
  panel.innerHTML='<header>'+btn('back','‹ Назад')+'<b>'+esc(title)+'</b>'+btn('exit','Закрыть')+'</header><main>'+html+'</main>'
- document.body.append(panel);bind('exit',close);bind('back',home)
+ document.body.append(panel)
+ const main=title==='Практика',prefs=view==='settings'
+ if(main){el('back').hidden=true;el('exit').textContent='Настройки'}
+ bind('exit',()=>{if(main)return config();close();if(view==='practice')jump('today')})
+ bind('back',()=>prefs?close():home())
 }
 function attach(){
  if(!['today','read','cards'].includes(view)||session&&view==='cards')return
@@ -60,6 +64,16 @@ function config(){
  input('unit','Один ответ ИИ • $',s.unit,'number')+input('perK','1000 символов речи • $',s.perK,'number')+input('day','В сутки • $',s.day,'number')+input('month','В месяц • $',s.month,'number')+input('fx','₽ за доллар',s.fx,'number')+
  '<div id="lx-used"></div><h2>Повторения</h2>'+select('fsrs','Расписание',{'off':'Обычное','on':'FSRS 6 · с нового ответа'},s.fsrs?'on':'off')+input('retention','Цель FSRS • 75–97 %',s.retention,'number')+input('minutes','Занятия в день • мин',s.minutes,'number')+
  '<div class="row">'+btn('save','Сохранить',true)+btn('test','Проба голоса')+btn('ping','Проверить ИИ')+'</div><p>Проверки используют сохранённые настройки и могут стоить денег.</p>'+btn('clear','Очистить кеш аудио и ответов')+'<h2>Ключи iOS</h2><p>Ключ OpenAI общий для речи и заданий. Нажми на провайдера, чтобы добавить, заменить или удалить ключ.</p><div id="lx-keys"></div>')
+ const headings=[...panel.querySelectorAll('main>h2')]
+ for(const title of headings){
+  const block=document.createElement('details'),label=document.createElement('summary')
+  label.textContent=title.textContent;block.append(label);title.before(block)
+  block.open=title===headings[0]
+  while(title.nextElementSibling&&!title.nextElementSibling.matches('h2,.row,#lx-clear'))block.append(title.nextElementSibling)
+  title.remove()
+ }
+ const keyPanel=el('keys').closest('details')
+ if(keyPanel){el('save').parentNode.before(keyPanel);if(!NATIVE)keyPanel.hidden=true}
  function voicesUI(){
   let list=presets[t],a=s.profiles?.[t]||{}
   const options=t==='Kokoro'?Object.fromEntries(list.map(i=>[i,speakers[i]+(i<7?' · США':' · Британия')])):entries(list)
@@ -140,12 +154,16 @@ function home(){
  const total=weights.reduce((a,b)=>a+b),plan=weights.map(w=>Math.floor(mins*w/total));plan[1]+=Math.round(mins)-plan.reduce((a,b)=>a+b)
  const ids=[...S.lessons.keys()].filter(id=>S.lessons.get(id)?.text)
  const sorted=ids.map(id=>[id,coverage([id]).pct]).sort((a,b)=>Math.abs(a[1]-97)-Math.abs(b[1]-97))
- show('Практика',btn('config','Голос, ключи и бюджет',true)+'<h2>План на '+mins+' мин</h2><div class="grid">'+labels.map((l,i)=>btn('plan'+i,l+' · '+plan[i]+' мин')).join('')+'</div><h2>Материал</h2>'+
+ show('Практика','<span hidden>'+btn('config','Настройки')+'</span>'+'<h2>План на '+mins+' мин</h2><div class="grid">'+labels.map((l,i)=>btn('plan'+i,l+' · '+plan[i]+' мин')).join('')+'</div><h2>Материал</h2>'+
  (ids.length?select('lesson','Ближе к 97 % знакомых слов — выше',Object.fromEntries(sorted.map(([id,n])=>[id,n+'% · '+S.lessons.get(id).title])),curLesson||sorted[0][0]):'<p>Импортируй текст в библиотеку или создай историю.</p>')+
  '<div class="grid">'+btn('story','История из слов')+btn('adapt','Упростить до A2')+btn('phrase','Сочетания')+btn('offline','Озвучить заранее')+'</div><h2>Навыки</h2><p>Успешные попытки / все ответы. Нажми для тренировки.</p>'+Object.entries(skills).map(([k,l],i)=>'<div class="line">'+btn(k,l)+'<b>'+totals[i].join(' / ')+'</b></div>').join('')+'<p>Аудирование и устная речь включают самооценку.</p>'+btn('trial','Эксперимент · 30 дней'))
  const lesson=()=>{let id=el('lesson')?.value;if(!id)throw Error('Сначала добавь текст');return id}
  bind('config',config);bind('trial',trial)
- bind('plan0',()=>{close();location.hash='cards'})
+ if(!NATIVE){
+  for(const id of ['story','adapt','phrase','offline','plan4'])el(id).disabled=true
+  el('story').parentNode.insertAdjacentHTML('afterend','<small class="muted">Серые кнопки доступны в версии для iPhone.</small>')
+ }
+ bind('plan0',()=>{close();jump('cards')})
  bind('plan1',()=>{const id=lesson();close();openLesson(id)})
  bind('plan2',()=>listen(lesson()))
  bind('plan3',()=>drill('auto'))
@@ -190,6 +208,7 @@ async function generate(mode,id){
 }
 const controls=()=>'<textarea id="lx-answer" placeholder="Ответ по-английски"></textarea><div class="row">'+btn('record','Записать')+btn('play','Моя запись')+btn('check','Проверить с ИИ')+'</div><div class="feedback" id="lx-feedback"></div>'
 function mic(target,task){
+ if(!NATIVE)for(const id of ['record','play','check'])el(id).hidden=true
  bind('record',async()=>{
   if(!NATIVE)throw Error('Запись доступна в iOS')
   const token=run
@@ -279,5 +298,5 @@ function dialogue(){
  })
  speak(lines[0])
 }
-return {settings,direct,chat,home,attach,review,close}
+return {settings,direct,chat,home,attach,review,close,config}
 })()

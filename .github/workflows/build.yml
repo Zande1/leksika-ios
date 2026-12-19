@@ -21,6 +21,7 @@ jobs:
           node Tests/prepare-web.cjs
           npm install --no-save --ignore-scripts jsdom@31.3.0
           node Tests/studio.cjs
+          node Tests/course.cjs
           swiftc -D STORE_TESTS Sources/Store.swift Tests/main.swift -o /tmp/leksika-store-check
           LEKSIKA_TEST_DIR="$RUNNER_TEMP/leksika-store-test" /tmp/leksika-store-check
 
@@ -64,7 +65,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" Leksika.ipa --repo "${{ github.repository }}" --title "Лексика 1.2 · тренировки и озвучка · сборка ${{ github.run_number }}" --notes "Добавлены Kokoro, настройки ИИ и тренировки. Файлы данных и bundle identifier сохранены. Установка поверх прежней версии с тем же Apple ID через Sideloadly. Перед обновлением сохраните копии файлов Лексики через приложение Файлы." --latest
+          gh release create "$TAG" Leksika.ipa --repo "${{ github.repository }}" --title "Лексика 1.3 · навигация и грамматика · сборка ${{ github.run_number }}" --notes "Обновлены главный экран, навигация и курс грамматики. Файлы данных и bundle identifier сохранены. Установка поверх прежней версии с тем же Apple ID через Sideloadly. Перед обновлением сохраните копии файлов Лексики через приложение Файлы." --latest
 
       - name: Upload build log
         if: always()
