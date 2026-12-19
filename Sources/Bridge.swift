@@ -12,6 +12,7 @@ import Speech
 final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     weak var web: WKWebView?
     let translator: Translator
+    let services = Services()
     let speaker = Speaker()
     let voiceRecorder = VoiceRecorder()
 
@@ -32,6 +33,37 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         let data = body["data"] as? [String: Any] ?? [:]
 
         switch type {
+        case "vault", "serviceInfo", "chatAPI", "clearMedia", "preload":
+            guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.host == "local",
+                  message.frameInfo.request.url?.scheme == "app" else { break }
+            if type == "vault" {
+                guard let name = data["name"] as? String, Vault.names.contains(name),let vc = topViewController() else { break }
+                let alert = UIAlertController(title:name,message:"Ключ хранится в связке ключей iOS на этом устройстве.",preferredStyle:.alert)
+                alert.addTextField { f in f.isSecureTextEntry = true; f.placeholder = "API key"; f.autocapitalizationType = .none; f.autocorrectionType = .no }
+                alert.addAction(UIAlertAction(title:"Отмена",style:.cancel) { _ in self.reply(id,true,false) })
+                alert.addAction(UIAlertAction(title:"Удалить ключ",style:.destructive) { _ in self.reply(id,Vault.save(name,""),true) })
+                alert.addAction(UIAlertAction(title:"Сохранить",style:.default) { [weak alert] _ in
+                    let key = alert?.textFields?.first?.text?.trimmingCharacters(in:.whitespacesAndNewlines) ?? ""
+                    self.reply(id,!key.isEmpty && Vault.save(name,key),true)
+                })
+                vc.present(alert,animated:true)
+            } else if type == "serviceInfo" {
+                reply(id,true,["keys":Vault.names.filter { Vault.read($0) != nil },"usage":services.usage()] as [String:Any])
+            } else if type == "clearMedia" {
+                services.clear(); reply(id,true,true)
+            } else {
+                Task {
+                    do {
+                        if type == "preload" {
+                            _ = try await services.audio(data["text"] as? String ?? "",data,alternate:data["alternate"] as? Bool ?? false)
+                            reply(id,true,true)
+                        } else {
+                            let result = try await services.chat(data)
+                            reply(id,true,result)
+                        }
+                    } catch { reply(id,false,["message":error.localizedDescription]) }
+                }
+            }
         case "load":
             do { reply(id, true, try Store.loadAll()) }
             catch { reply(id, false, ["message": error.localizedDescription]) }
@@ -70,11 +102,23 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
             if voiceRecorder.isRecording { reply(id, false, ["code": "recording"]); break }
             let text = data["text"] as? String ?? ""
             let rate = (data["rate"] as? NSNumber)?.doubleValue ?? 0.9
-            speaker.speak(text: text, rate: rate, voiceId: data["voice"] as? String) { [weak self] finished in
+            services.stop()
+            speaker.stop()
+            let finish: (Bool) -> Void = { [weak self] finished in
                 self?.reply(id, finished, finished ? true : ["code": "cancelled"])
             }
+            if let tts = data["tts"] as? String, tts != "Apple" {
+                services.play([(0,text)],data,onStart:{ _ in }) { [weak self] _,err in
+                    guard let self else { return }
+                    if let err {
+                        self.warn(err)
+                        self.speaker.speak(text:text,rate:rate,voiceId:data["voice"] as? String,done:finish)
+                    } else { finish(true) }
+                }
+            } else { speaker.speak(text:text,rate:rate,voiceId:data["voice"] as? String,done:finish) }
 
         case "stop":
+            services.stop()
             speaker.stop()
 
         case "speakQueue":
@@ -84,11 +128,19 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
                 guard let i = (item["i"] as? NSNumber)?.intValue, let t = item["text"] as? String else { return nil }
                 return (i, t)
             }
-            speaker.speakQueue(items,
-                               rate: (data["rate"] as? NSNumber)?.doubleValue ?? 0.9,
-                               voiceId: data["voice"] as? String,
-                               repeatEach: (data["repeat"] as? Bool) ?? false,
-                               title: data["title"] as? String ?? "Лексика")
+            services.stop()
+            speaker.stop()
+            let fallback: (Int) -> Void = { [weak self] index in
+                self?.speaker.speakQueue(Array(items.dropFirst(index)),rate:data["rate"] as? Double ?? 0.9,
+                    voiceId:data["voice"] as? String, repeatEach:data["repeat"] as? Bool ?? false,
+                    title:data["title"] as? String ?? "Лексика")
+            }
+            if let tts = data["tts"] as? String, tts != "Apple" {
+                services.play(items,data,onStart:{ [weak self] i in self?.speaker.onSentence?(i) }) { [weak self] i,err in
+                    if let err { self?.warn(err); fallback(i) }
+                    else { self?.speaker.onQueueEnd?(true) }
+                }
+            } else { fallback(0) }
 
         case "translate":
             let text = data["text"] as? String ?? ""
@@ -105,6 +157,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
 
         // Speaking practice: record an answer, then give back what was said as text.
         case "recStart":
+            services.stop()
             speaker.stop()
             Task { @MainActor in
                 do {
@@ -122,6 +175,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
             }
 
         case "recPlay":
+            services.stop()
             speaker.stop()
             let played = voiceRecorder.play()
             reply(id, played, played ? ["ok": true] : ["code": "no_recording"])
@@ -162,6 +216,10 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         set.insert(charactersIn: "-._~")
         return set
     }()
+
+    private func warn(_ error: Error) {
+        web?.callAsyncJavaScript("toast(reason + ' · включён голос Apple')",arguments:["reason":error.localizedDescription],in:nil,in:.page,completionHandler:nil)
+    }
 
     private func encode(_ value: String) -> String {
         value.addingPercentEncoding(withAllowedCharacters: Bridge.strict) ?? ""
