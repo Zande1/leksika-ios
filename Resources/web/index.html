@@ -413,7 +413,7 @@ details.how summary{cursor:pointer;font-weight:600}
 <div id="sheetRoot"></div>
 <div class="toast" id="toast" hidden></div>
 
-<script>
+<link rel="stylesheet" href="studio.css"><script src="fsrs.js"></script><script src="studio.js"></script><script>
 "use strict";
 /* ================= helpers ================= */
 const $=(s,r=document)=>r.querySelector(s);
@@ -727,7 +727,7 @@ function voiceSelectHtml(){if(!voices.length)return '<span id="voiceSel" class="
 function bindVoiceSel(){const sel=$('#voiceSel');if(!sel||sel.tagName!=='SELECT')return;sel.onchange=()=>{voice=voices.find(v=>v.voiceURI===sel.value)||voice;LS.set('lx-voice',sel.value);stopReading();speak('This is how I sound when I read your texts.')}}
 if(NATIVE)pickVoice();else try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice;[300,1200,3000].forEach(ms=>setTimeout(()=>{if(!voices.length)pickVoice()},ms));addEventListener('pointerdown',()=>{if(!voices.length)pickVoice()},{once:true})}catch(e){}
 function speak(text,onend){
-  if(NATIVE){const tok=++spkTok;NB.call('speak',{text,rate,voice:voice&&voice.voiceURI}).then(()=>{if(tok===spkTok&&onend)onend()}).catch(()=>{});return}
+  if(NATIVE){const tok=++spkTok;NB.call('speak',{...Studio.settings(),text,rate,voice:voice&&voice.voiceURI}).then(()=>{if(tok===spkTok&&onend)onend()}).catch(()=>{});return}
   const ss=window.speechSynthesis;if(!ss){toast('Озвучка недоступна на этом устройстве');return}
   const tok=++spkTok;
   if(ss.speaking||ss.pending)ss.cancel();
@@ -780,7 +780,7 @@ function readFrom(i){
     const items=[...pgEl.querySelectorAll('.sent')].filter(e=>+e.dataset.i>=i&&speakable(e)).map(e=>({i:+e.dataset.i,text:e.textContent}));
     if(!items.length){stopReading();return}
     reading={};playIdx=items[0].i;spkTok++;syncPlayer();
-    NB.post('speakQueue',{items,rate,voice:voice&&voice.voiceURI,repeat:repeatOn(),title:(S.lessons.get(curLesson)||{}).title||'Лексика'});
+    NB.post('speakQueue',{...Studio.settings(),items,rate,voice:voice&&voice.voiceURI,repeat:repeatOn(),title:(S.lessons.get(curLesson)||{}).title||'Лексика'});
     window.__spk.onSent(items[0].i);return}
   const token={};reading=token;playIdx=i;syncPlayer();
   sents.forEach(x=>x.classList.remove('playing'));sents[i].classList.add('playing');
@@ -803,17 +803,17 @@ function sampleError(e){
 const canAI=()=>sample&&!sampleOff;
 const canTr=()=>NATIVE||canAI();
 /* ---- Claude on the iPhone: the app runs the user's shortcut «Лексика Claude» and gets the answer back ---- */
-const AI_NAME=()=>NATIVE&&LS.get('lx-ai','claude')==='chatgpt'?'ChatGPT':'Claude';
+const AI_NAME=()=>Studio.direct()?Studio.settings().ai:NATIVE&&LS.get('lx-ai','claude')==='chatgpt'?'ChatGPT':'Claude';
 const scName=()=>'Лексика '+AI_NAME();
 /* the assistant can be ChatGPT instead of Claude (chosen in Лексика's settings): every text on screen then names it */
 function aiRename(root){if(AI_NAME()==='Claude'||!root)return;
   const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
-  while((n=w.nextNode())){const p=n.parentElement;if(n.nodeValue.includes('Claude')&&p&&p.tagName!=='TEXTAREA'&&!p.closest('[data-keep-ai]'))n.nodeValue=n.nodeValue.replace(/Claude/g,'ChatGPT')}}
+  while((n=w.nextNode())){const p=n.parentElement;if(n.nodeValue.includes('Claude')&&p&&p.tagName!=='TEXTAREA'&&!p.closest('[data-keep-ai]'))n.nodeValue=n.nodeValue.replace(/Claude/g,AI_NAME())}}
 new MutationObserver(ms=>{if(AI_NAME()==='Claude')return;for(const m of ms){if(m.type==='characterData')aiRename(m.target.parentNode);else m.addedNodes.forEach(x=>x.nodeType===3?aiRename(x.parentNode):x.nodeType===1&&aiRename(x))}})
   .observe(document.documentElement,{childList:true,subtree:true,characterData:true});
 
 const canClaude=()=>NATIVE&&LS.get('lx-claude',false);
-const canAsk=()=>canAI()||canClaude();
+const canAsk=()=>Studio.direct()||canAI()||canClaude();
 let claudePend=null;
 function askClaude(prompt){return new Promise((res,rej)=>{const p={rej};claudePend=p;
   const done=()=>{if(claudePend===p)claudePend=null};
@@ -829,8 +829,8 @@ function claudeError(e){const c=e&&e.code;
   if(c==='timeout')return 'Ответ не пришёл. Если команда открылась, проверь её шаги в настройках на экране «Сегодня».';
   return '';}
 /* one call for both versions: the web page asks Claude directly, the iPhone app goes through the shortcut */
-async function ask(prompt,opts={}){if(canAI()){const r=await sample(prompt,opts);return r.text.trim()}return askClaude(prompt)}
-const askErr=e=>canAI()?sampleError(e):claudeError(e);
+async function ask(prompt,opts={}){if(Studio.direct())return Studio.chat(prompt);if(canAI()){const r=await sample(prompt,opts);return r.text.trim()}return askClaude(prompt)}
+const askErr=e=>e?.message||(canAI()?sampleError(e):claudeError(e));
 function parseJsonLoose(t){const m=String(t).match(/\{[\s\S]*\}/);if(!m)throw {code:'invalid_json'};try{return JSON.parse(m[0])}catch(e){try{return JSON.parse(m[0].replace(/\r?\n/g,'\\n'))}catch(e2){throw {code:'invalid_json'}}}}
 const lookCache=new Map();
 function lookup(text,ctx,isPhrase){
@@ -1147,7 +1147,7 @@ function oneFormEach(keys){const seen=new Set();return keys.filter(k=>{const f=f
 const newCap=()=>LS.get('lx-newcap',20);
 function newLeft(){const c=newCap();return c?Math.max(0,c-((S.days[today()]||{}).nw||0)):Infinity}
 function dueKeys(){const now=Date.now(),old=[],fresh=[],known=[];
-  for(const w of S.words.values()){const st=w.status||1;if(!isDue(w,now))continue;if(st>=5){if(!w.phrase)known.push(w)}else if(w.last)old.push(w);else fresh.push(w)}
+  for(const w of S.words.values()){const st=w.status||1;if(!isDue(w,now))continue;if(st>=5){if(!w.phrase||w.memory)known.push(w)}else if(w.last)old.push(w);else fresh.push(w)}
   old.sort((a,b)=>(a.due||0)-(b.due||0));fresh.sort((a,b)=>(a.created||0)-(b.created||0));known.sort((a,b)=>(a.due||0)-(b.due||0));
   const nl=newLeft(),seen=new Set(),out=[];let nf=0;
   const add=w=>{const f=famKey(w.k,false);if(seen.has(f))return false;seen.add(f);out.push(w.k);return true};
@@ -1163,7 +1163,7 @@ function renderView(){
   if(mode==='loading'){$('#title').textContent='Лексика';v.innerHTML=`<div class="empty">${loadErr?esc(loadErr):'<span class="spin"></span> Загружаю тексты и слова…'}</div>`;return}
   updateBadge();
   ({today:renderToday,library:renderLibrary,book:renderBook,read:renderReader,words:renderWords,cards:renderCards,progress:renderProgress})[view]();
-  syncPlayer();
+  Studio.attach();syncPlayer();
   if(offline)v.insertAdjacentHTML('afterbegin','<div class="banner" id="offBanner">Нет связи — показаны сохранённые данные. Изменения отправятся, когда интернет вернётся.</div>');
 }
 
@@ -2035,7 +2035,7 @@ function renderCards(){
     if(Date.now()<gradeLock)return;gradeLock=Date.now()+300;
     const cur=S.words.get(c.k);if(!cur)return;
     const counted=!ss.ahead&&!ss.again.has(cur.k);
-    const sib=siblings(cur.k);if(!cur.last&&(cur.status||1)<5)bump('nw');const r=grade(cur,ok,counted);saveLinked(r.w,sib);bump('reviews');
+    const sib=siblings(cur.k);if(!cur.last&&(cur.status||1)<5)bump('nw');const r=Studio.review(cur,grade(cur,ok,counted),ok,counted,ru?"recall":"read");saveLinked(r.w,sib);bump('reviews');
     c.result={ok,leveled:r.leveled,status:r.w.status};
     if(ok)ss.right++;else ss.wrong++;
     if(r.leveled)ss.up++;if(r.w.status===5&&r.leveled)ss.learned++;
@@ -2212,7 +2212,7 @@ $('#backupIn').onchange=async e=>{
 
 /* ================= misc ================= */
 addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet)closeSheet()});
-init();
+window.LXStudio=Studio;init();
 </script>
 <!-- grammar-hook: adds the «Грамматика» tab; the trainer lives in grammar.html and opens in a frame so Лексика keeps its state -->
 <style>

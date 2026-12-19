@@ -18,6 +18,9 @@ jobs:
       - name: Check persistence and existing data compatibility
         run: |
           node Tests/persistence.cjs
+          node Tests/prepare-web.cjs
+          npm install --no-save --ignore-scripts jsdom@31.3.0
+          node Tests/studio.cjs
           swiftc -D STORE_TESTS Sources/Store.swift Tests/main.swift -o /tmp/leksika-store-check
           LEKSIKA_TEST_DIR="$RUNNER_TEMP/leksika-store-test" /tmp/leksika-store-check
 

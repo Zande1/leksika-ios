@@ -1,0 +1,13 @@
+#lx-studio{position:fixed;inset:0;z-index:110;overflow:auto;background:var(--bg);color:var(--ink);padding:env(safe-area-inset-top) 16px calc(42px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+#lx-studio main,#lx-studio header{max-width:660px;margin:auto}
+#lx-studio header,#lx-studio .line{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:10px 0}
+#lx-studio header{position:sticky;top:0;background:var(--bg);z-index:1}
+#lx-studio .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#lx-studio h2{margin:24px 0 12px;font-size:20px;line-height:1.35}
+#lx-studio .btn{white-space:normal;margin:3px 0;min-height:44px}
+#lx-studio label{display:block;color:var(--muted);margin:14px 0}
+#lx-studio input,#lx-studio select,#lx-studio textarea{display:block;box-sizing:border-box;width:100%;margin:6px 0;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:13px;font-size:16px;padding:12px}
+#lx-studio textarea{min-height:100px;margin-top:18px}
+#lx-studio .feedback,#lx-studio p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:14px 0}
+#lx-studio .row{flex-wrap:wrap}
+#toast{z-index:150}

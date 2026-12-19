@@ -1,0 +1,242 @@
+// Leksika 1.2. No credentials in web storage or backups.
+const Studio=(()=>{
+const models={'':'',OpenAI:'gpt-4.1-mini',Gemini:'gemini-2.5-flash',DeepSeek:'deepseek-chat',OpenRouter:'openai/gpt-4.1-mini',Anthropic:''}
+const presets={Apple:[],Kokoro:Array.from({length:11},(_,i)=>String(i)),OpenAI:['alloy','coral','sage','nova','onyx','shimmer','ash','echo','fable'],ElevenLabs:[],'Google Cloud':['en-US-Neural2-F','en-US-Neural2-D','en-GB-Neural2-A','en-AU-Neural2-B']}
+const skills={read:'Чтение',recall:'Вспоминание',hear:'На слух',write:'Правописание',talk:'Устный ответ'}
+const settings=()=>({tts:'Apple',ai:'',day:0,month:0,unit:0,perK:0,fx:90,retention:90,gap:0,minutes:90,...LS.get('lx-studio',{})})
+const direct=()=>NATIVE&&!!settings().ai
+const chat=prompt=>NB.call('chatAPI',{...settings(),prompt},80000)
+function mark(w,k,ok){
+ const a=w.skills||{},[hit,n]=a[k]||[0,0]
+ return {...w,skills:{...a,[k]:[hit+Number(ok),n+1]}}
+}
+function review(w,r,ok,counted,k){
+ const s=settings()
+ r.w=mark(r.w,k,ok)
+ if(s.fsrs&&window.FSRS&&(counted||!ok)){
+  try{
+   const f=FSRS.fsrs({request_retention:s.retention/100,enable_short_term:false})
+   const now=new Date(),card=w.memory||FSRS.createEmptyCard(now)
+   const next=f.next(card,now,ok?3:1).card
+   r.w.memory=next
+   if(ok){r.w.due=+next.due;r.w.interval=next.scheduled_days}
+  }catch{toast('FSRS недоступен, применено обычное расписание')}
+ }
+ return r
+}
+let panel,stop=false,recording=false,run=0
+const el=id=>panel.querySelector('#lx-'+id)
+const btn=(id,t,primary=false)=>'<button type="button" class="btn '+(primary?'primary':'')+'" id="lx-'+id+'">'+esc(t)+'</button>'
+const input=(id,t,v,type='text')=>'<label>'+esc(t)+'<input id="lx-'+id+'" type="'+type+'" '+(type==='number'?'step="any" min="0"':'')+' value="'+esc(v)+'"></label>'
+const select=(id,t,opts,v)=>'<label>'+esc(t)+'<select id="lx-'+id+'">'+Object.entries(opts).map(([k,l])=>'<option value="'+esc(k)+'" '+(k===v?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label>'
+const entries=a=>Object.fromEntries(a.map(x=>[x,x]))
+function bind(id,action){
+ const node=el(id);if(!node)return
+ node.onclick=async()=>{node.disabled=true;try{await action()}catch(e){toast(e?.message||askErr(e)||'Не удалось выполнить действие')}finally{node.disabled=false}}
+}
+function close(){
+ stop=true;run++
+ if(recording){NB.post('recStop',{});recording=false}
+ NB.post('stop');panel?.remove();panel=null
+}
+function show(title,html){
+ if(panel)close()
+ stopReading();stop=false
+ panel=document.createElement('section');panel.id='lx-studio';panel.dataset.keepAi=''
+ panel.innerHTML='<header>'+btn('back','‹ Назад')+'<b>'+esc(title)+'</b>'+btn('exit','Закрыть')+'</header><main>'+html+'</main>'
+ document.body.append(panel);bind('exit',close);bind('back',home)
+}
+function attach(){
+ if(!['today','read','cards'].includes(view)||session&&view==='cards')return
+ const b=document.createElement('button');b.className='btn sm';b.textContent=view==='today'?'Тренировки и ИИ':'Практика';b.onclick=home;$('#topActions').prepend(b)
+}
+function config(){
+ let s=settings(),p=s.ai,t=s.tts
+ show('Голос и ИИ','<h2>Озвучка</h2>'+select('tts','Движок',entries(Object.keys(presets)),t)+'<div id="lx-voices"></div>'+
+ select('style','Манера речи OpenAI',{'Speak clearly, slowly, A2 English.':'A1–A2 · медленно','Use natural conversational English.':'B1–B2 · разговорно','Speak fluent English at native speed.':'C1–C2 · бегло','Speak as an IELTS examiner.':'IELTS','Speak with an Australian accent.':'Австралийский акцент'},s.style)+input('speed','Скорость • 0,5–2',rate,'number')+input('gap','Пауза между фразами • 0–5 с',s.gap,'number')+
+ '<h2>Учебный ИИ</h2>'+select('ai','Провайдер',{'':'Без API · прежние настройки',...entries(Object.keys(models).filter(Boolean))},p)+input('model','ID модели',s.model||models[p])+
+ '<h2>Расчётный бюджет</h2><p>Облачные сервисы получают текст задания или озвучки. Включай их только с согласия на передачу текста и оплату. Внеси свою оценку в долларах. Ноль блокирует новые платные запросы. Лимит действует на оценку, реальный счёт может быть выше.</p>'+
+ input('unit','Один ответ ИИ • $',s.unit,'number')+input('perK','1000 символов речи • $',s.perK,'number')+input('day','В сутки • $',s.day,'number')+input('month','В месяц • $',s.month,'number')+input('fx','₽ за доллар',s.fx,'number')+
+ '<div id="lx-used"></div><h2>Повторения</h2>'+select('fsrs','Расписание',{'off':'Обычное','on':'FSRS 6 · с нового ответа'},s.fsrs?'on':'off')+input('retention','Цель FSRS • 75–97 %',s.retention,'number')+input('minutes','Занятия в день • мин',s.minutes,'number')+
+ '<div class="row">'+btn('save','Сохранить',true)+btn('test','Проба голоса')+btn('ping','Проверить ИИ')+'</div><p>Проверки используют сохранённые настройки и могут стоить денег.</p>'+btn('clear','Очистить кеш аудио и ответов')+'<h2>Ключи iOS</h2><p>Ключ OpenAI общий для речи и заданий. Нажми на провайдера, чтобы добавить, заменить или удалить ключ.</p><div id="lx-keys"></div>')
+ function voicesUI(){
+  let list=presets[t],a=s.profiles?.[t]||{}
+  el('voices').innerHTML=t==='Apple'?'<p>Голос Apple выбирается в настройках читалки.</p>':
+  (list.length?select('voice','Голос',entries(list),a.voiceID):input('voice','Voice ID',a.voiceID||''))+
+  (list.length?select('second','Для реплик с кавычками или тире',{'':'Тот же голос',...entries(list)},a.second):input('second','Второй Voice ID при необходимости',a.second||''))
+  el('perK').value=a.perK||0
+ }
+ voicesUI()
+ el('tts').onchange=e=>{t=e.target.value;voicesUI()}
+ el('ai').onchange=e=>{p=e.target.value;el('model').value=s.models?.[p]?.id||models[p];el('unit').value=s.models?.[p]?.unit||0}
+ const info=async()=>{
+  if(!NATIVE)return
+  const {keys,usage}=await NB.call('serviceInfo',{},5000)
+  if(!panel||!el('keys'))return
+  el('used').textContent='Оценка за день / месяц: '+usage.map(n=>(n*s.fx).toFixed(2)+' ₽').join(' / ')
+  const names=[...new Set([...Object.keys(models),...Object.keys(presets)])].filter(x=>x&&!['Apple','Kokoro'].includes(x))
+  el('keys').innerHTML=names.map((n,i)=>btn('key'+i,n+(keys.includes(n)?' ✓':''))).join(' ')
+  names.forEach((name,i)=>bind('key'+i,async()=>{await NB.call('vault',{name});await info()}))
+ }
+ info().catch(()=>toast('Связка ключей недоступна'))
+ bind('save',()=>{
+  const number=(k,min=0,max=1e6)=>{const v=Number(el(k).value);if(!Number.isFinite(v)||v<min||v>max)throw Error('Проверь поле «'+el(k).parentElement.textContent+'»');return v}
+  const a={voiceID:el('voice')?.value.trim()||'',second:el('second')?.value.trim()||'',perK:number('perK')}
+  const model=el('model').value.trim(),unit=number('unit'),speed=number('speed',.5,2)
+  if((p&&!model)||(t!=='Apple'&&!a.voiceID))throw Error('Укажи модель и голос')
+  s={...s,...a,tts:t,ai:p,model,unit,profiles:{...s.profiles,[t]:a},models:{...s.models,[p]:{id:model,unit}},style:el('style').value,day:number('day'),month:number('month'),fx:number('fx',1),gap:number('gap',0,5),minutes:number('minutes',10,360),fsrs:el('fsrs').value==='on',retention:number('retention',75,97)}
+  if(!LS.set('lx-studio',s))throw Error('Не удалось сохранить')
+  rate=speed;LS.set('lx-rate',rate);renderView();toast('Сохранено');info()
+ })
+ bind('test',()=>speak('I thought it would be difficult, but I was wrong.'))
+ bind('ping',async()=>{if(!direct())throw Error('Выбери и сохрани провайдера');toast(await chat('Reply OK. '+Date.now()));await info()})
+ bind('clear',async()=>{if(confirm('Удалить кеш? Повторный синтез в облаке может стоить денег.')){await NB.call('clearMedia',{});toast('Кеш очищен')}})
+}
+function words(){
+ return [...S.words.values()].filter(w=>w.k&&w.status!==-1).sort((a,b)=>(b.lapses||0)-(a.lapses||0)||(a.status||1)-(b.status||1))
+}
+function home(){
+ const list=words(),due=dueKeys().length,mins=settings().minutes
+ const totals=Object.keys(skills).map(k=>list.reduce(([a,b],w)=>{const [h,n]=w.skills?.[k]||[0,0];return [a+h,b+n]},[0,0]))
+ const weak=totals.map(([a,b],i)=>[b?a/b:0,i]).sort((a,b)=>a[0]-b[0])[0][1]
+ const labels=['Карточки','Чтение','Аудирование','Упражнения','Диалог','Разбор ошибок']
+ const weights=[due?2:0,3,2,2,2,1];weights[[1,3,2,3,4][weak]]+=2
+ const total=weights.reduce((a,b)=>a+b),plan=weights.map(w=>Math.floor(mins*w/total));plan[1]+=Math.round(mins)-plan.reduce((a,b)=>a+b)
+ const ids=[...S.lessons.keys()].filter(id=>S.lessons.get(id)?.text)
+ const sorted=ids.map(id=>[id,coverage([id]).pct]).sort((a,b)=>Math.abs(a[1]-97)-Math.abs(b[1]-97))
+ show('Практика',btn('config','Голос, ключи и бюджет',true)+'<h2>План на '+mins+' мин</h2><div class="grid">'+labels.map((l,i)=>btn('plan'+i,l+' · '+plan[i]+' мин')).join('')+'</div><h2>Материал</h2>'+
+ (ids.length?select('lesson','Ближе к 97 % знакомых слов — выше',Object.fromEntries(sorted.map(([id,n])=>[id,n+'% · '+S.lessons.get(id).title])),curLesson||sorted[0][0]):'<p>Импортируй текст в библиотеку или создай историю.</p>')+
+ '<div class="grid">'+btn('story','История из слов')+btn('adapt','Упростить до A2')+btn('phrase','Сочетания')+btn('offline','Озвучить заранее')+'</div><h2>Навыки</h2><p>Успешные попытки / все ответы. Нажми для тренировки.</p>'+Object.entries(skills).map(([k,l],i)=>'<div class="line">'+btn(k,l)+'<b>'+totals[i].join(' / ')+'</b></div>').join('')+'<p>Аудирование и устная речь включают самооценку.</p>')
+ const lesson=()=>{let id=el('lesson')?.value;if(!id)throw Error('Сначала добавь текст');return id}
+ bind('config',config)
+ bind('plan0',()=>{close();location.hash='cards'})
+ bind('plan1',()=>{const id=lesson();close();openLesson(id)})
+ bind('plan2',()=>listen(lesson()))
+ bind('plan3',()=>drill('write'))
+ bind('plan4',()=>dialogue())
+ bind('plan5',()=>drill('recall',true))
+ Object.keys(skills).forEach(k=>bind(k,()=>drill(k)))
+ bind('story',()=>generate('story'))
+ bind('adapt',()=>generate('adapt',lesson()))
+ bind('phrase',()=>generate('phrase',lesson()))
+ bind('offline',async()=>{
+  const cfg=settings(),lines=sentences(lesson()),token=run
+  if(cfg.tts==='Apple')throw Error('Голос Apple уже доступен офлайн')
+  if(!confirm(lines.length+' фраз · '+cfg.tts+'. Оценка до учёта кеша: $'+(cfg.tts==='Kokoro'?0:lines.join('').length*cfg.perK/1000).toFixed(3)+'. Закрытие остановит очередь.'))return
+  for(const [i,text] of lines.entries()){
+   if(stop||token!==run)return
+   el('offline').textContent=(i+1)+' / '+lines.length
+   await NB.call('preload',{...cfg,text,alternate:!!cfg.second&&/^[“"—]/.test(text.trim())},120000)
+  }
+  if(token===run)toast('Готово. Кеш может быть очищен системой.')
+ })
+}
+const sentences=id=>S.lessons.get(id).text.split(/\n+/).flatMap(x=>splitSentences(x)).map(x=>x.trim()).filter(Boolean)
+function requireAI(){if(!canAsk())throw Error('Подключи ИИ в настройках или включи «Команды»')}
+async function generate(mode,id){
+ requireAI()
+ const weak=words().slice(0,12).map(w=>w.w||w.k).join(', ')
+ const src=id?S.lessons.get(id).text:''
+ if(src.length>12000)throw Error('Выбери главу короче 12 000 символов')
+ const task=mode==='story'?'Write an original A2 story, 180 words, about work or travel in Australia. Include these words naturally: '+weak:
+ mode==='adapt'?'Rewrite in A2 English, keep the meaning: '+src:'Extract up to ten useful English collocations with Russian translations. Return only a JSON object {"items":[{"en":"take care","ru":"заботиться"}]}. Text: '+src
+ const token=run,out=await ask((mode==='phrase'?'':'Return only plain English prose. ')+task)
+ if(token!==run)return
+ if(mode==='phrase'){
+  const items=parseJsonLoose(out).items.filter(x=>typeof x.en==='string'&&typeof x.ru==='string'&&src.toLowerCase().includes(x.en.toLowerCase())&&x.en.trim().includes(' ')).slice(0,10)
+  show('Сочетания',items.map((x,i)=>'<div class="panel">'+esc(x.en)+' · '+esc(x.ru)+btn('add'+i,'В словарь')+'</div>').join('')||'Сочетаний не найдено')
+  items.forEach((x,i)=>bind('add'+i,()=>{const k=norm(x.en);if(S.words.has(k)||S.kn.has(k))return toast('Уже есть');saveWord({k,w:x.en,tr:x.ru,phrase:true,status:1,created:Date.now(),ctx:sentences(id).find(t=>t.toLowerCase().includes(k))||''});el('add'+i).textContent='Добавлено'}))
+ }else{
+  const key='l'+Date.now().toString(36)
+  await putLesson(key,{title:id?'A2 · '+S.lessons.get(id).title:'История · '+today(),text:out,created:Date.now()})
+  close();openLesson(key)
+ }
+}
+const controls=()=>'<textarea id="lx-answer" placeholder="Ответ по-английски"></textarea><div class="row">'+btn('record','Записать')+btn('play','Моя запись')+btn('check','Проверить с ИИ')+'</div><div class="feedback" id="lx-feedback"></div>'
+function mic(target,task){
+ bind('record',async()=>{
+  if(!NATIVE)throw Error('Запись доступна в iOS')
+  const token=run
+  if(!recording){
+   await NB.call('recStart',{},60000)
+   if(run!==token){NB.post('recStop');return}
+   recording=true;el('record').textContent='Завершить'
+  }else{
+   recording=false;el('record').textContent='Записать'
+   const r=await NB.call('recStop',{},100000)
+   if(token!==run)return
+   if(!r.text)throw Error('Речь не распознана. Прослушай запись или введи ответ.')
+   el('answer').value=r.text
+   if(target){
+    const tokens=x=>x.toLowerCase().match(/[a-z']+/g)||[]
+    const got=tokens(r.text),miss=tokens(target).filter(x=>{const i=got.indexOf(x);if(i<0)return true;got.splice(i,1);return false})
+    el('feedback').textContent='Распознавание · '+Math.round(tokens(r.text).length*60/Math.max(1,r.seconds))+' слов/мин. Не распознано: '+(miss.join(', ')||'—')+'. Это не оценка акцента.'
+   }
+  }
+ })
+ bind('play',()=>NB.call('recPlay',{},5000))
+ bind('check',async()=>{requireAI();const f=el('feedback');if(!el('answer').value.trim())throw Error('Сначала ответь');f.textContent=await ask('Коротко проверь ответ ученика A2 по-русски. Дай исправление и пример. Задание: '+task+'\nОтвет: '+el('answer').value)})
+}
+function listen(id){
+ const lines=sentences(id)
+ if(!lines.length)throw Error('Текст пуст')
+ let i=0,retry=[]
+ function step(n){
+  const line=lines[i]
+  show('Аудирование','<p>Фраза '+(i+1)+' / '+lines.length+'</p><h2>'+['Слушай без текста','Слушай и повторяй','Снова без текста'][n]+'</h2><p>'+(n===1?esc(line):'Что ты услышал?')+'</p>'+btn('again','▶ Повторить')+(n<2?btn('next','Дальше',true):btn('yes','Понял',true)+btn('no','Вернуться позже'))+controls())
+  bind('again',()=>speak(line));bind('next',()=>step(n+1));mic(line,'Передай смысл или повтори: '+line)
+  for(const flag of [true,false])bind(flag?'yes':'no',()=>{
+   for(const k of new Set((line.match(WORD_RE)||[]).map(norm))){const w=S.words.get(k);if(w)saveWord(mark(w,'hear',flag))}
+   if(!flag)retry.push(i)
+   if(++i>=lines.length){
+    if(!retry.length){home();return}
+    const again=retry.map(j=>lines[j]);lines.splice(0,lines.length,...again);retry=[];i=0
+   }
+   step(0)
+  })
+  speak(line)
+ }
+ step(0)
+}
+function drill(k,errors=false){
+ const score=w=>{let [a,b]=w.skills?.[k]||[0,0];return (a+1)/(b+2)}
+ const list=words().filter(w=>!errors||w.lapses||Object.values(w.skills||{}).some(([a,b])=>a<b)).sort((a,b)=>score(a)-score(b)).slice(0,10)
+ if(!list.length)throw Error(errors?'Пока нет ошибок':'Сначала сохрани слова')
+ function next(){
+  const w=list.shift()
+  if(!w){home();return}
+  const word=w.w||w.k,tr=w.tr||'',ctx=w.ctx||'',pos=ctx.toLowerCase().indexOf(word.toLowerCase())
+  const gap=pos<0?tr:ctx.slice(0,pos)+' ___ '+ctx.slice(pos+word.length)
+  const prompt={read:word,recall:tr,write:gap,hear:'Запиши услышанное',talk:'Составь предложение со словом '+word}[k]
+  show(skills[k],'<h2>'+esc(prompt||'Вспомни слово')+'</h2>'+btn('hearIt','▶ Слушать')+controls()+btn('reveal','Сверить',true)+'<div id="lx-result"></div>')
+  mic('',prompt+' · '+word+' / '+tr);bind('hearIt',()=>speak(word))
+  if(k==='hear'||!prompt)speak(word)
+  function gradeOne(ok){const cur=S.words.get(w.k);if(cur)saveWord(mark(cur,k,ok));next()}
+  bind('reveal',()=>{
+   const value=el('answer').value.trim().toLowerCase(),exact=value===word.toLowerCase()
+   el('result').innerHTML='<p>'+esc(word)+' · '+esc(tr)+'</p><p>'+esc(ctx)+'</p>'+(['write','hear'].includes(k)&&value?(exact?'Точное совпадение':'Написание отличается'):'')+'<div>'+btn('bad','Ещё учить')+btn('good','Получилось',true)+'</div>'
+   bind('good',()=>gradeOne(true));bind('bad',()=>gradeOne(false))
+  })
+ }
+ next()
+}
+function dialogue(){
+ requireAI()
+ const history=[]
+ show('Разговор A2','<p>Tell me about your day at work.</p><div id="lx-log" class="feedback"></div>'+controls()+btn('send','Ответить',true)+btn('repeat','Повторить'))
+ mic('','Короткий ответ в разговоре о работе')
+ const lines=['Tell me about your day at work.']
+ bind('repeat',()=>speak(lines.at(-1)))
+ bind('send',async()=>{
+  const answer=el('answer').value.trim(),token=run
+  if(!answer)throw Error('Запиши или введи ответ')
+  const r=parseJsonLoose(await ask('A2 English tutor. Answer in English with a follow-up question and brief correction in Russian. JSON only {"reply":"...","feedback":"..."}. Conversation: '+JSON.stringify([...history.slice(-5),{question:lines.at(-1),answer}])))
+  if(token!==run)return
+  if(!r.reply)throw Error('Нет ответа')
+  history.push({question:lines.at(-1),answer});lines.push(String(r.reply))
+  el('log').textContent=answer+'\n'+(r.feedback||'')+'\n\n'+r.reply;el('answer').value='';speak(String(r.reply))
+ })
+ speak(lines[0])
+}
+return {settings,direct,chat,home,attach,review,close}
+})()
