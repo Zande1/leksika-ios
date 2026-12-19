@@ -22,6 +22,24 @@ async function test(){
  assert.equal(w.data.words.get('work').skills.write[0],1)
  $('plan2').click();$('next').click();assert(d.querySelector('#lx-studio').textContent.includes('I work'))
  $('next').click();$('yes').click();assert.equal(w.data.words.get('work').skills.hear[0],1)
+ w.st.home()
+ for(let i=0;i<6;i++){
+  $('plan3').click()
+  assert(d.querySelector('#lx-studio header').textContent.includes('Этап '+(i+1)))
+  if(i===3)assert($('task'))
+  $('reveal').click();$('good').click()
+ }
+ w.data.words.set('day',{k:'day',tr:'день',status:1})
+ $('trial').click();$('trialStart').click()
+ const sample=[...w.data.words.values()]
+ assert.notEqual(sample[0].trial.group,sample[1].trial.group)
+ $('trialStart').click();$('guess').value='I work every day.';$('commit').click()
+ assert(sample.some(x=>w.data.words.get(x.k).trial.start))
+ $('resume').click()
+ for(const x of w.data.words.values())x.trial.start=Date.now()-31*864e5
+ w.st.home();$('trial').click()
+ $('trialStart').click();$('guess').value='work';$('commit').click()
+ assert([...w.data.words.values()].some(x=>x.trial.tested))
  w.st.close();w.close();console.log('Study flow and FSRS OK')
 }
 test().catch(e=>{console.error(e);process.exit(1)})

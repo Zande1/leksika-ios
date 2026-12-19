@@ -2,6 +2,7 @@
 const Studio=(()=>{
 const models={'':'',OpenAI:'gpt-4.1-mini',Gemini:'gemini-2.5-flash',DeepSeek:'deepseek-chat',OpenRouter:'openai/gpt-4.1-mini',Anthropic:''}
 const presets={Apple:[],Kokoro:Array.from({length:11},(_,i)=>String(i)),OpenAI:['alloy','coral','sage','nova','onyx','shimmer','ash','echo','fable'],ElevenLabs:[],'Google Cloud':['en-US-Neural2-F','en-US-Neural2-D','en-GB-Neural2-A','en-AU-Neural2-B']}
+const speakers=['Смешанный','Bella','Nicole','Sarah','Sky','Adam','Michael','Emma','Isabella','George','Lewis']
 const skills={read:'Чтение',recall:'Вспоминание',hear:'На слух',write:'Правописание',talk:'Устный ответ'}
 const settings=()=>({tts:'Apple',ai:'',day:0,month:0,unit:0,perK:0,fx:90,retention:90,gap:0,minutes:90,...LS.get('lx-studio',{})})
 const direct=()=>NATIVE&&!!settings().ai
@@ -61,9 +62,10 @@ function config(){
  '<div class="row">'+btn('save','Сохранить',true)+btn('test','Проба голоса')+btn('ping','Проверить ИИ')+'</div><p>Проверки используют сохранённые настройки и могут стоить денег.</p>'+btn('clear','Очистить кеш аудио и ответов')+'<h2>Ключи iOS</h2><p>Ключ OpenAI общий для речи и заданий. Нажми на провайдера, чтобы добавить, заменить или удалить ключ.</p><div id="lx-keys"></div>')
  function voicesUI(){
   let list=presets[t],a=s.profiles?.[t]||{}
+  const options=t==='Kokoro'?Object.fromEntries(list.map(i=>[i,speakers[i]+(i<7?' · США':' · Британия')])):entries(list)
   el('voices').innerHTML=t==='Apple'?'<p>Голос Apple выбирается в настройках читалки.</p>':
-  (list.length?select('voice','Голос',entries(list),a.voiceID):input('voice','Voice ID',a.voiceID||''))+
-  (list.length?select('second','Для реплик с кавычками или тире',{'':'Тот же голос',...entries(list)},a.second):input('second','Второй Voice ID при необходимости',a.second||''))
+  (list.length?select('voice','Голос',options,a.voiceID):input('voice','Voice ID',a.voiceID||''))+
+  (list.length?select('second','Для реплик с кавычками или тире',{'':'Тот же голос',...options},a.second):input('second','Второй Voice ID при необходимости',a.second||''))
   el('perK').value=a.perK||0
  }
  voicesUI()
@@ -95,6 +97,40 @@ function config(){
 function words(){
  return [...S.words.values()].filter(w=>w.k&&w.status!==-1).sort((a,b)=>(b.lapses||0)-(a.lapses||0)||(a.status||1)-(b.status||1))
 }
+function trial(){
+ const enrolled=words().filter(w=>w.trial),pending=enrolled.filter(w=>!w.trial.start)
+ const due=enrolled.filter(w=>w.trial.start&&!w.trial.tested&&Date.now()-w.trial.start>=30*864e5)
+ const result=group=>{
+  const tested=enrolled.filter(w=>w.trial.group===group&&w.trial.tested)
+  return tested.length?tested.filter(w=>w.trial.hit).length+' из '+tested.length:'пока нет данных'
+ }
+ const pool=words().filter(w=>w.tr&&(w.status||1)<5&&!w.trial&&!w.phrase)
+ show('Через 30 дней','<h2>Как лучше запоминаются слова?</h2><p>До 20 слов случайно делятся поровну. Для одной группы вспомни перевод, для другой напиши фразу. Через 30 дней вернись сюда и введи английское слово по переводу без подсказок. Обычные повторения продолжаются, поэтому сравнение ориентировочное.</p><div class="panel">Карточки · '+result(0)+'<br>Предложения · '+result(1)+'</div><p>Первое занятие · '+pending.length+' осталось. Контроль сегодня · '+due.length+'. Ждут проверки · '+enrolled.filter(w=>w.trial.start&&!w.trial.tested&&!due.includes(w)).length+'.</p>'+btn('trialStart',due.length?'Пройти контроль':pending.length?'Продолжить':'Набрать слова',true))
+ bind('trialStart',()=>{
+  if(due.length)return task(due[0],true)
+  if(pending.length)return task(pending[0],false)
+  const n=Math.min(20,2*Math.floor(pool.length/2))
+  if(n<2)throw Error('Нужно хотя бы два изучаемых слова с переводом')
+  shuffle(pool).slice(0,n).forEach((w,i)=>saveWord({...w,trial:{group:i%2}}))
+  trial()
+ })
+ function task(w,test){
+  const word=w.w||w.k
+  show(test?'Контроль':'Запоминание','<h2>'+esc(test?w.tr:word)+'</h2><p>'+(test?'Напиши слово по-английски':w.trial.group?'Составь предложение с этим словом. '+esc(w.tr):'Вспомни перевод')+'</p><textarea id="lx-guess" autocorrect="off" spellcheck="false"></textarea>'+btn('commit',test?'Проверить':'Сверить и запомнить',true)+'<p id="lx-verdict"></p>')
+  bind('back',trial)
+  bind('commit',()=>{
+   const value=el('guess').value.trim(),cur=S.words.get(w.k)
+   if(!value&&!test)throw Error('Введи ответ')
+   if(!test&&w.trial.group&&!norm(value).includes(norm(word)))throw Error('Используй слово в исходной форме')
+   const hit=norm(value)===norm(word)
+   saveWord({...cur,trial:{...cur.trial,...(test?{tested:Date.now(),hit}:{start:Date.now()})}})
+   el('commit').hidden=true
+   el('verdict').innerHTML=esc((test?(hit?'Верно. ':'Нет точного совпадения. '):'')+word+' · '+w.tr)+'<br>'+btn('resume','Далее')
+   bind('resume',trial)
+  })
+ }
+}
+
 function home(){
  const list=words(),due=dueKeys().length,mins=settings().minutes
  const totals=Object.keys(skills).map(k=>list.reduce(([a,b],w)=>{const [h,n]=w.skills?.[k]||[0,0];return [a+h,b+n]},[0,0]))
@@ -106,13 +142,13 @@ function home(){
  const sorted=ids.map(id=>[id,coverage([id]).pct]).sort((a,b)=>Math.abs(a[1]-97)-Math.abs(b[1]-97))
  show('Практика',btn('config','Голос, ключи и бюджет',true)+'<h2>План на '+mins+' мин</h2><div class="grid">'+labels.map((l,i)=>btn('plan'+i,l+' · '+plan[i]+' мин')).join('')+'</div><h2>Материал</h2>'+
  (ids.length?select('lesson','Ближе к 97 % знакомых слов — выше',Object.fromEntries(sorted.map(([id,n])=>[id,n+'% · '+S.lessons.get(id).title])),curLesson||sorted[0][0]):'<p>Импортируй текст в библиотеку или создай историю.</p>')+
- '<div class="grid">'+btn('story','История из слов')+btn('adapt','Упростить до A2')+btn('phrase','Сочетания')+btn('offline','Озвучить заранее')+'</div><h2>Навыки</h2><p>Успешные попытки / все ответы. Нажми для тренировки.</p>'+Object.entries(skills).map(([k,l],i)=>'<div class="line">'+btn(k,l)+'<b>'+totals[i].join(' / ')+'</b></div>').join('')+'<p>Аудирование и устная речь включают самооценку.</p>')
+ '<div class="grid">'+btn('story','История из слов')+btn('adapt','Упростить до A2')+btn('phrase','Сочетания')+btn('offline','Озвучить заранее')+'</div><h2>Навыки</h2><p>Успешные попытки / все ответы. Нажми для тренировки.</p>'+Object.entries(skills).map(([k,l],i)=>'<div class="line">'+btn(k,l)+'<b>'+totals[i].join(' / ')+'</b></div>').join('')+'<p>Аудирование и устная речь включают самооценку.</p>'+btn('trial','Эксперимент · 30 дней'))
  const lesson=()=>{let id=el('lesson')?.value;if(!id)throw Error('Сначала добавь текст');return id}
- bind('config',config)
+ bind('config',config);bind('trial',trial)
  bind('plan0',()=>{close();location.hash='cards'})
  bind('plan1',()=>{const id=lesson();close();openLesson(id)})
  bind('plan2',()=>listen(lesson()))
- bind('plan3',()=>drill('write'))
+ bind('plan3',()=>drill('auto'))
  bind('plan4',()=>dialogue())
  bind('plan5',()=>drill('recall',true))
  Object.keys(skills).forEach(k=>bind(k,()=>drill(k)))
@@ -175,7 +211,7 @@ function mic(target,task){
   }
  })
  bind('play',()=>NB.call('recPlay',{},5000))
- bind('check',async()=>{requireAI();const f=el('feedback');if(!el('answer').value.trim())throw Error('Сначала ответь');f.textContent=await ask('Коротко проверь ответ ученика A2 по-русски. Дай исправление и пример. Задание: '+task+'\nОтвет: '+el('answer').value)})
+ bind('check',async()=>{requireAI();const f=el('feedback');if(!el('answer').value.trim())throw Error('Сначала ответь');f.textContent=await ask('Коротко проверь ответ ученика A2 по-русски. Дай исправление и пример. Задание: '+task+' '+(el('taskText')?.textContent||'')+'\nОтвет: '+el('answer').value)})
 }
 function listen(id){
  const lines=sentences(id)
@@ -198,20 +234,25 @@ function listen(id){
  }
  step(0)
 }
-function drill(k,errors=false){
- const score=w=>{let [a,b]=w.skills?.[k]||[0,0];return (a+1)/(b+2)}
+function drill(mode,errors=false){
+ const step=w=>Math.min(5,w.practiceStep||0)
+ const auto=['read','recall','write','translate','compose','talk']
+ const skill=w=>mode==='auto'?auto[step(w)]:mode
+ const category=k=>({translate:'recall',compose:'write'}[k]||k)
+ const score=w=>{let [a,b]=w.skills?.[category(skill(w))]||[0,0];return (a+1)/(b+2)}
  const list=words().filter(w=>!errors||w.lapses||Object.values(w.skills||{}).some(([a,b])=>a<b)).sort((a,b)=>score(a)-score(b)).slice(0,10)
  if(!list.length)throw Error(errors?'Пока нет ошибок':'Сначала сохрани слова')
  function next(){
   const w=list.shift()
   if(!w){home();return}
-  const word=w.w||w.k,tr=w.tr||'',ctx=w.ctx||'',pos=ctx.toLowerCase().indexOf(word.toLowerCase())
+  const k=skill(w),word=w.w||w.k,tr=w.tr||'',ctx=w.ctx||'',pos=ctx.toLowerCase().indexOf(word.toLowerCase())
   const gap=pos<0?tr:ctx.slice(0,pos)+' ___ '+ctx.slice(pos+word.length)
-  const prompt={read:word,recall:tr,write:gap,hear:'Запиши услышанное',talk:'Составь предложение со словом '+word}[k]
-  show(skills[k],'<h2>'+esc(prompt||'Вспомни слово')+'</h2>'+btn('hearIt','▶ Слушать')+controls()+btn('reveal','Сверить',true)+'<div id="lx-result"></div>')
+  const prompt={compose:'Напиши своё предложение со словом '+word,translate:'Переведи на английский фразу с этим словом: '+tr,read:word,recall:tr,write:gap,hear:'Запиши услышанное',talk:'Составь предложение со словом '+word}[k]
+  show(mode==='auto'?'Этап '+(step(w)+1)+' из 6':skills[k],(k==='translate'?btn('task','Получить фразу от ИИ'):'')+'<h2 id="lx-taskText">'+esc(prompt||'Вспомни слово')+'</h2>'+btn('hearIt','▶ Слушать')+controls()+btn('reveal','Сверить',true)+'<div id="lx-result"></div>')
+  bind('task',async()=>{requireAI();const h=el('taskText');h.textContent=await ask('Придумай одно предложение A2 по-русски для перевода на английский со словом '+word+' ('+tr+'). Верни только русское предложение.')})
   mic('',prompt+' · '+word+' / '+tr);bind('hearIt',()=>speak(word))
   if(k==='hear'||!prompt)speak(word)
-  function gradeOne(ok){const cur=S.words.get(w.k);if(cur)saveWord(mark(cur,k,ok));next()}
+  function gradeOne(ok){const cur=S.words.get(w.k);if(cur){let changed=mark(cur,category(k),ok);if(mode==='auto')changed.practiceStep=Math.max(0,Math.min(5,step(w)+(ok?1:-1)));saveWord(changed)}next()}
   bind('reveal',()=>{
    const value=el('answer').value.trim().toLowerCase(),exact=value===word.toLowerCase()
    el('result').innerHTML='<p>'+esc(word)+' · '+esc(tr)+'</p><p>'+esc(ctx)+'</p>'+(['write','hear'].includes(k)&&value?(exact?'Точное совпадение':'Написание отличается'):'')+'<div>'+btn('bad','Ещё учить')+btn('good','Получилось',true)+'</div>'
