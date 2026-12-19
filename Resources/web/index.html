@@ -1273,7 +1273,7 @@ function renderLibrary(){
     <div class="row"><button class="btn primary" type="submit" id="gGo">Сгенерировать</button><button class="btn ghost" type="button" id="cancelF">Отмена</button><span class="small muted" id="gStatus"></span></div></form>`;
   if(!importState&&!libForm)h+=`<div class="small muted">Форматы: TXT, MD, SRT, VTT (субтитры), HTML, EPUB, DOCX, PDF с текстовым слоем. Длинные тексты делятся на уроки по ~1 800 слов.</div>`;
   if(mode==='local'&&NATIVE&&!LS.get('lx-native-tip',false))h+=`<div class="note" id="natTip">Данные хранятся на этом iPhone. Чтобы перенести слова из веб-версии: там «Прогресс» → «Резервная копия», здесь «Прогресс» → «Восстановить из копии». <button class="btn ghost sm" id="natTipOff">Понятно</button></div>`;
-  else if(mode==='local'&&!NATIVE)h+=`<div class="note">Сейчас всё сохраняется только в этом браузере. Открой страницу через Claude, чтобы прогресс синхронизировался между устройствами.</div>`;
+  else if(mode==='local'&&!NATIVE)h+=`<div class="note">Сейчас всё сохраняется только в этом браузере.</div>`;
 
   const books=bookList(),items=[...books.values()].map(c=>({c}));
   for(const [id,l] of S.lessons)if(!l.courseId)items.push({id,l});
@@ -1395,7 +1395,7 @@ function renderBook(){
 function lessonCard(id,title,meta,st,pk){
   if(pk==null)pk=st.n?Math.round(st.known/st.n*100):0;
   return `<button class="lesson" data-open="${esc(id)}"><h3>${esc(title)}</h3><div class="meta">${meta}</div>
-    <div class="pct"><b>${pk}%</b><span class="small muted">знаю</span></div>
+    <div class="pct"><b>${pk}%</b><span class="small muted">знаю с повторами</span></div>
     <div class="bar"><i style="width:${st.n?st.known/st.n*100:0}%;background:var(--accent)"></i><i style="width:${st.n?st.learn/st.n*100:0}%;background:var(--l1)"></i></div></button>`;
 }
 $('#fileIn').onchange=async e=>{
@@ -1690,7 +1690,7 @@ function paintWords(){
 function renderReaderStats(){
   const l=curLesson&&S.lessons.get(curLesson);const box=$('#rStats');if(!l||!box)return;
   const st=keyStats(lessonInfo(curLesson).keys);
-  box.innerHTML=`<div><b>${st.fresh}</b><span>новых</span></div><div><b>${st.learn}</b><span>изучаю</span></div><div><b>${st.known}</b><span>знаю</span></div><div><b>${st.n?Math.round(st.known/st.n*100):0}%</b><span>известно</span></div>`;
+  box.innerHTML=`<div><b>${st.fresh}</b><span>новых</span></div><div><b>${st.learn}</b><span>изучаю</span></div><div><b>${st.known}</b><span>знаю</span></div><div><b>${st.n?Math.round(st.known/st.n*100):0}%</b><span>из разных слов</span></div>`;
   const b=$('#finish');const d=isDone(curLesson),fr=autoKnown()?st.fresh:0;b.textContent=d?(fr?`Пройти ещё раз (+${fr} в известные)`:'Пройти ещё раз'):`Завершить урок${fr?` (+${fr} в известные)`:''}`;
 }
 

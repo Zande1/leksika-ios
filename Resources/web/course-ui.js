@@ -26,7 +26,7 @@ function arrangeCourse(){
  const units=[...v.querySelectorAll('button[data-u]')]
  const start=v.querySelector('.sec-title')
  if(!start)return
- start.insertAdjacentHTML('beforebegin','<div class="findTopics"><input type="search" id="findTopic" placeholder="Поиск по уровню · например, Past" aria-label="Найти тему"><select id="topicMode" aria-label="Фильтр тем"><option value="all">Все темы</option><option value="open">Доступные</option><option value="core">Главные</option><option value="done">Пройденные</option></select></div><div class="muted" id="notFound" hidden>Темы не найдены. Проверь другой уровень или убери фильтр.</div>')
+ start.insertAdjacentHTML('beforebegin','<div class="findTopics"><input type="search" id="findTopic" placeholder="Найти тему" aria-label="Найти тему"><select id="topicMode" aria-label="Фильтр тем"><option value="all">Все темы</option><option value="open">Доступные</option><option value="core">Главные</option><option value="done">Пройденные</option></select></div><div class="muted" id="notFound" hidden>Темы не найдены. Проверь другой уровень или убери фильтр.</div>')
  const q=$('#findTopic'),mode=$('#topicMode')
  q.value=courseQuery;mode.value=filterMode
  function filter(){
@@ -80,6 +80,7 @@ function addRuleHelp(it,s){
  if(!text)return
  const d=document.createElement('details')
  d.className='ruleHelp'
+ d.addEventListener('toggle',()=>{if(d.open&&!s.state.done)s.state.helped=true})
  d.innerHTML='<summary>Вспомнить правило · '+esc(u.en)+'</summary><div>'+esc(text)+'</div>'
  $('#view .sess-top')?.after(d)
 }

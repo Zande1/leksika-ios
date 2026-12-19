@@ -1,0 +1,116 @@
+// Keep saved item IDs, step membership and level prerequisites stable.
+for(const [id,[q,...a]] of Object.entries(courseEdits)){
+ const it=ITEMS.get(id)
+ if(!it)throw Error('Unknown exercise '+id)
+ it.q=q
+ if(!a.length)continue
+ if(it.t==='mc'){it.o=a;it.c=0;it.ans=[a[0]]}
+ else it.ans=a
+}
+const fingerprint=it=>[it.q||it.ans[0],it.ans[0]].join('|').trim().toLowerCase()
+const answerKey=it=>it.ans[0].trim().toLowerCase()
+function scheduleQuestions(ids,previous=[]){
+ const pool=shuffle(ids).map(id=>ITEMS.get(id)),result=[]
+ let last=null
+ while(pool.length){
+  let best=0,max=-Infinity
+  const counts=new Map()
+  for(const x of pool)counts.set(answerKey(x),(counts.get(answerKey(x))||0)+1)
+  for(const [j,x] of pool.entries()){
+   const a=answerKey(x)
+   let score=counts.get(a)*5
+   if(last){
+    if(answerKey(last)===a)score-=1000
+    if(last.q&&last.q===x.q)score-=45
+    if(last.t===x.t)score-=4
+    if(x.u===last.u&&x.rule===last.rule)score-=2
+   }
+   if(previous[result.length]===x.id)score-=3
+   if(score>max){max=score;best=j}
+  }
+  last=pool.splice(best,1)[0];result.push(last.id)
+ }
+ return result
+}
+function freshQueue(ids,o){
+ if(o.resume)return ids
+ const history=S.rotation||(S.rotation={})
+ const key=o.kind==='step'?o.unit+':'+o.step:o.key||o.kind
+ const q=scheduleQuestions(ids,history[key]||[])
+ history[key]=q.slice()
+ return q
+}
+// Authored replacements for the first lesson retain the exact person and verb.
+const beVariations=[
+ ['I ___ ready for my first shift.','I ___ on the train to work.','I ___ new here.'],
+ ['She ___ our new manager.','She ___ in the meeting room.','She ___ at the station.'],
+ ['We ___ on the same team.','We ___ ready to leave.','We ___ in the workshop.'],
+ ['My friend ___ a designer.','The new machine ___ very quiet.','The last train ___ late.'],
+ ['The keys ___ in my pocket.','The tools ___ on the shelf.','The windows ___ open.'],
+ ['It ___ sunny outside.','It ___ time to go.','It ___ warm in here.'],
+ ['You ___ right about the price.','You ___ early today.','You ___ very kind.']
+]
+function variantFor(base,s){
+ if(s.kind==='test')return base
+ const retries=s.tried.has(base.id),review=s.kind==='review'||s.kind==='extra'
+ const times=(S.items[base.id]?.r||0)+(S.items[base.id]?.w||0)
+ let item=base
+ if(review||retries){
+  const used=new Set(s.shownIds||[]),recent=S.recentGrammar||[]
+  const siblings=SIBS.get(base.u+'|'+base.rule+'|'+base.t)||[]
+  const choices=shuffle(siblings.filter(x=>x.id!==base.id&&!used.has(x.id)&&!s.q.includes(x.id)&&!x.test&&S.items[x.id]))
+  const value=x=>(recent.includes(x.id)?-10:0)+(answerKey(x)!==s.lastKey?4:0)+(answerKey(x)!==answerKey(base)?1:0)
+  choices.sort((a,b)=>value(b)-value(a))
+  if(choices.length&&(!recent.includes(base.id)||value(choices[0])>=value(base))&&(retries||recent.includes(base.id)||answerKey(base)===s.lastKey))item=choices[0]
+ }
+ const variants=item.u==='be1'&&beVariations[Number(item.id.split('.')[1])]
+ if(variants&&(times||retries||review)){
+  const seq=S.contexts||(S.contexts={}),idx=seq[item.id]||0
+  item={...item,q:variants[idx%variants.length]};seq[item.id]=idx+1
+ }
+ return item
+}
+function rememberQuestion(s,it){
+ s.shownIds=[...(s.shownIds||[]),it.id];s.lastKey=answerKey(it)
+ S.recentGrammar=[...(S.recentGrammar||[]).filter(id=>id!==it.id),it.id].slice(-50)
+}
+function recallMode(it,base,s){
+ if(s.kind==='test'||it.t!=='mc'||!it.q.includes('___'))return it.t
+ const rec=S.items[base.id]
+ if(!rec?.r||!rec.b)return it.t
+ // Only unambiguous drills with a visible target tense become free recall.
+ return ['be1','was','ps3','pc1','past2'].includes(it.u)&&/^(am|is|are|was|were|do|does|did)$/i.test(it.ans[0])?'gap':it.t
+}
+function courseCheck(it,typed,answers=it.ans){
+ if(it.u==='punct'&&['fix','gap','tr','dict','text'].includes(it.t)){
+  const clean=x=>x.trim().replace(/[’‘]/g,"'").replace(/\s+/g,' ').replace(/\s*([,;:])/g,'$1').replace(/[.!?]+$/,'')
+  return {res:answers.some(a=>clean(a)===clean(typed))?'ok':'bad'}
+ }
+ // A supplied contraction can match an explicit key; an ambiguous key
+ // must not let a typed "has" replace "is" in e.g. "It's my first time".
+ const explicit=answers.filter(a=>!/\b(?:he|she|it|that|there|what|where|who|how|here|when|why)['’]s\b/i.test(a))
+ if(explicit.length&&explicit.length!==answers.length&&!/['’]s\b/i.test(typed)){
+  const full=explicit.map(canonBase)
+  if(full.some(x=>/\b(?:is|has)\b/.test(x)))answers=explicit
+ }
+ return check(typed,answers,it.strict,it.u==='bram')
+}
+function testDraw(ids,n){
+ const recent=S.lastExam||[]
+ const rank=id=>(recent.includes(id)?2+(120-recent.indexOf(id))/120:0)+Number(!!S.items[id])
+ return shuffle(ids).sort((a,b)=>rank(a)-rank(b)).slice(0,n)
+}
+function recordTest(q){
+ S.lastExam=[...new Set(q.concat(S.lastExam||[]))].slice(0,120)
+ return q
+}
+function showChoiceLabels(){
+ for(const b of document.querySelectorAll('.opts .opt')){
+  const good=b.classList.contains('right'),bad=b.classList.contains('wrong')
+  if(!good&&!bad)continue
+  const mark=document.createElement('small')
+  mark.className='choiceMark'
+  mark.textContent=bad?'✕ Твой ответ':'✓ Верно'
+  b.append(mark)
+ }
+}

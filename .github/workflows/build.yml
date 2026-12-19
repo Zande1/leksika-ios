@@ -65,7 +65,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" Leksika.ipa --repo "${{ github.repository }}" --title "Лексика 1.3 · навигация и грамматика · сборка ${{ github.run_number }}" --notes "Обновлены главный экран, навигация и курс грамматики. Файлы данных и bundle identifier сохранены. Установка поверх прежней версии с тем же Apple ID через Sideloadly. Перед обновлением сохраните копии файлов Лексики через приложение Файлы." --latest
+          gh release create "$TAG" Leksika.ipa --repo "${{ github.repository }}" --title "Лексика 1.4 · упражнения по грамматике · сборка ${{ github.run_number }}" --notes "Обновлены главный экран, навигация и курс грамматики. Файлы данных и bundle identifier сохранены. Установка поверх прежней версии с тем же Apple ID через Sideloadly. Перед обновлением сохраните копии файлов Лексики через приложение Файлы." --latest
 
       - name: Upload build log
         if: always()

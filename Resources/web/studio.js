@@ -75,6 +75,7 @@ function config(){
  const keyPanel=el('keys').closest('details')
  if(keyPanel){el('save').parentNode.before(keyPanel);if(!NATIVE)keyPanel.hidden=true}
  function voicesUI(){
+  el('style').parentElement.hidden=t!=='OpenAI'
   let list=presets[t],a=s.profiles?.[t]||{}
   const options=t==='Kokoro'?Object.fromEntries(list.map(i=>[i,speakers[i]+(i<7?' · США':' · Британия')])):entries(list)
   el('voices').innerHTML=t==='Apple'?'<p>Голос Apple выбирается в настройках читалки.</p>':
@@ -149,20 +150,24 @@ function home(){
  const list=words(),due=dueKeys().length,mins=settings().minutes
  const totals=Object.keys(skills).map(k=>list.reduce(([a,b],w)=>{const [h,n]=w.skills?.[k]||[0,0];return [a+h,b+n]},[0,0]))
  const weak=totals.map(([a,b],i)=>[b?a/b:0,i]).sort((a,b)=>a[0]-b[0])[0][1]
- const labels=['Карточки','Чтение','Аудирование','Упражнения','Диалог','Разбор ошибок']
- const weights=[due?2:0,3,2,2,2,1];weights[[1,3,2,3,4][weak]]+=2
- const total=weights.reduce((a,b)=>a+b),plan=weights.map(w=>Math.floor(mins*w/total));plan[1]+=Math.round(mins)-plan.reduce((a,b)=>a+b)
+ const labels=['Карточки','Чтение','Аудирование','Упражнения','Диалог','Разбор ошибок','Грамматика']
  const ids=[...S.lessons.keys()].filter(id=>S.lessons.get(id)?.text)
+ const mistakes=list.some(w=>w.lapses||Object.values(w.skills||{}).some(([hit,n])=>hit<n))
+ const weights=[due?2:0,ids.length?3:0,ids.length?2:0,list.length?2:0,NATIVE&&canAsk()?2:0,mistakes?1:0,3]
+ const boost=[1,3,2,3,4][weak];if(weights[boost])weights[boost]+=2
+ const total=weights.reduce((a,b)=>a+b),plan=weights.map(w=>Math.floor(mins*w/total));plan[6]+=Math.round(mins)-plan.reduce((a,b)=>a+b)
  const sorted=ids.map(id=>[id,coverage([id]).pct]).sort((a,b)=>Math.abs(a[1]-97)-Math.abs(b[1]-97))
- show('Практика','<span hidden>'+btn('config','Настройки')+'</span>'+'<h2>План на '+mins+' мин</h2><div class="grid">'+labels.map((l,i)=>btn('plan'+i,l+' · '+plan[i]+' мин')).join('')+'</div><h2>Материал</h2>'+
+ show('Практика','<span hidden>'+btn('config','Настройки')+'</span>'+'<h2>План на '+mins+' мин</h2><div class="grid">'+[6,0,1,2,3,4,5].filter(i=>plan[i]>0).map(i=>btn('plan'+i,labels[i]+' · '+plan[i]+' мин')).join('')+'</div><h2>Материал</h2>'+
  (ids.length?select('lesson','Ближе к 97 % знакомых слов — выше',Object.fromEntries(sorted.map(([id,n])=>[id,n+'% · '+S.lessons.get(id).title])),curLesson||sorted[0][0]):'<p>Импортируй текст в библиотеку или создай историю.</p>')+
  '<div class="grid">'+btn('story','История из слов')+btn('adapt','Упростить до A2')+btn('phrase','Сочетания')+btn('offline','Озвучить заранее')+'</div><h2>Навыки</h2><p>Успешные попытки / все ответы. Нажми для тренировки.</p>'+Object.entries(skills).map(([k,l],i)=>'<div class="line">'+btn(k,l)+'<b>'+totals[i].join(' / ')+'</b></div>').join('')+'<p>Аудирование и устная речь включают самооценку.</p>'+btn('trial','Эксперимент · 30 дней'))
  const lesson=()=>{let id=el('lesson')?.value;if(!id)throw Error('Сначала добавь текст');return id}
  bind('config',config);bind('trial',trial)
  if(!NATIVE){
-  for(const id of ['story','adapt','phrase','offline','plan4'])el(id).disabled=true
-  el('story').parentNode.insertAdjacentHTML('afterend','<small class="muted">Серые кнопки доступны в версии для iPhone.</small>')
+  for(const id of ['story','adapt','phrase','offline'])el(id).disabled=true
+  const group=el('story').parentNode,more=document.createElement('details')
+  more.innerHTML='<summary>В приложении iOS</summary>';group.before(more);more.append(group)
  }
+ bind('plan6',()=>{close();jump('grammar')})
  bind('plan0',()=>{close();jump('cards')})
  bind('plan1',()=>{const id=lesson();close();openLesson(id)})
  bind('plan2',()=>listen(lesson()))
@@ -266,10 +271,13 @@ function drill(mode,errors=false){
   if(!w){home();return}
   const k=skill(w),word=w.w||w.k,tr=w.tr||'',ctx=w.ctx||'',pos=ctx.toLowerCase().indexOf(word.toLowerCase())
   const gap=pos<0?tr:ctx.slice(0,pos)+' ___ '+ctx.slice(pos+word.length)
-  const prompt={compose:'Напиши своё предложение со словом '+word,translate:'Переведи на английский фразу с этим словом: '+tr,read:word,recall:tr,write:gap,hear:'Запиши услышанное',talk:'Составь предложение со словом '+word}[k]
-  show(mode==='auto'?'Этап '+(step(w)+1)+' из 6':skills[k],(k==='translate'?btn('task','Получить фразу от ИИ'):'')+'<h2 id="lx-taskText">'+esc(prompt||'Вспомни слово')+'</h2>'+btn('hearIt','▶ Слушать')+controls()+btn('reveal','Сверить',true)+'<div id="lx-result"></div>')
+  const guide={read:['Переведи на русский','Перевод на русском'],recall:['Вспомни английское слово','Ответ на английском'],write:[pos<0?'Напиши слово по-английски':'Вставь пропущенное слово','Слово на английском'],translate:['Составь фразу по-английски','Предложение на английском'],compose:['Придумай свой пример','Предложение на английском'],talk:['Ответь по-английски','Текст или запись ответа'],hear:['Послушай и запиши','Что ты услышал?']}[k]
+  const prompt={compose:'Напиши своё предложение со словом '+word,translate:'Используй слово со значением «'+tr+'»',read:word,recall:tr,write:gap,hear:'Запиши услышанное',talk:'Составь предложение со словом '+word}[k]
+  show(mode==='auto'?'Этап '+(step(w)+1)+' из 6':skills[k],(k==='translate'&&canAsk()?btn('task','Получить фразу от ИИ'):'')+'<h2 id="lx-taskText">'+esc(prompt||'Вспомни слово')+'</h2>'+btn('hearIt','▶ Слушать')+controls()+btn('reveal','Сверить',true)+'<div id="lx-result"></div>')
+  el('answer').placeholder=guide[1]
+  el('taskText').insertAdjacentHTML('beforebegin','<p class="promptLead">'+guide[0]+'</p>')
   bind('task',async()=>{requireAI();const h=el('taskText');h.textContent=await ask('Придумай одно предложение A2 по-русски для перевода на английский со словом '+word+' ('+tr+'). Верни только русское предложение.')})
-  mic('',prompt+' · '+word+' / '+tr);bind('hearIt',()=>speak(word))
+  mic('',guide[0]+' · '+prompt+' · '+word+' / '+tr);bind('hearIt',()=>speak(word))
   if(k==='hear'||!prompt)speak(word)
   function gradeOne(ok){const cur=S.words.get(w.k);if(cur){let changed=mark(cur,category(k),ok);if(mode==='auto')changed.practiceStep=Math.max(0,Math.min(5,step(w)+(ok?1:-1)));saveWord(changed)}next()}
   bind('reveal',()=>{

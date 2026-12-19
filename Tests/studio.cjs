@@ -9,7 +9,7 @@ async function test(){
  const tick=()=>new Promise(r=>setTimeout(r,25))
  await tick()
  assert.ok(w.data.words.get('work'))
- w.st.home();$('config').click();$('fsrs').value='on';$('save').click()
+ w.st.home();assert($('plan6'));assert(!$('plan4'));$('config').click();$('fsrs').value='on';$('save').click()
  const old=w.data.words.get('work')
  const review=(x,ok)=>w.st.review(x,{w:{...x}},ok,true,'read').w
  const first=review(old,true)
@@ -26,7 +26,8 @@ async function test(){
  for(let i=0;i<6;i++){
   $('plan3').click()
   assert(d.querySelector('#lx-studio header').textContent.includes('Этап '+(i+1)))
-  if(i===3)assert($('task'))
+  if(i===3)assert(!$('task'))
+  if(i===0)assert.equal($('answer').placeholder,'Перевод на русском')
   $('reveal').click();$('good').click()
  }
  w.data.words.set('day',{k:'day',tr:'день',status:1})

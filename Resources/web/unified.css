@@ -91,3 +91,17 @@ html.emb header.top{padding-top:0}
 #lx-studio .grid .btn:disabled{opacity:.55}
 #lx-studio .grid .btn:disabled::after{content:'iOS';font-size:10px;margin-left:4px;color:var(--muted)}
 #lx-studio .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* Checked state must override the selection tint, including dark mode. */
+html:root[data-theme=dark]{--accent:#78dfbc;--accent-soft:#164037}
+nav.tabs button[aria-current=page] svg{color:var(--accent)}
+.opts .opt.wrong,.errs .opt.wrong{background:var(--danger-soft);border:2px solid var(--danger);color:var(--ink);opacity:1}
+.opts .opt.right,.errs .opt.right{background:var(--good-soft);border:2px solid var(--good);color:var(--ink);opacity:1}
+.choiceMark{display:block;font:650 13px/1.35 -apple-system,BlinkMacSystemFont,sans-serif;margin-top:5px}
+.wrong .choiceMark{color:var(--danger)}
+.right .choiceMark{color:var(--good)}
+.panel.step .btn:disabled{box-shadow:none;background:transparent;color:var(--muted);border:0;max-width:120px;white-space:normal}
+#lx-studio .promptLead{font-size:15px;font-weight:600;color:var(--accent);margin:16px 0 4px}
+#lx-studio .promptLead+h2{margin-top:6px}
+#lx-studio .grid .btn:disabled::after{display:none}
+#lx-studio .grid .btn{overflow-wrap:anywhere}
+#lx-studio .grid .btn#lx-plan6{background:var(--accent-soft);color:var(--accent)}
