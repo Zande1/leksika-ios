@@ -45,6 +45,10 @@ assert(!$('#notFound').hidden)
 search.value='am / is'
 search.oninput()
 assert($('#notFound').hidden)
+// Isolate choice restoration from the randomized mix of input formats.
+const first=UNITS.find(u=>u.list.some(x=>x.id==="be1.0"))
+first.steps[0]=first.steps[0].filter(id=>ITEMS.get(id).t==="mc")
+assert(first.steps[0].length)
 $('#resumeTopic').click()
 for(const name of ['rule','examples','write','tasks']){
  $('[data-pane="'+name+'"]').click()
