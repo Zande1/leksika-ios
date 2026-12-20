@@ -1,13 +1,13 @@
 // Grammar uses the host's permanent tab bar. This toolbar only switches course views.
-function courseChrome(){
+function courseChrome(due){
  const bar=$('#courseBar')
- bar.hidden=!!session||['unit','ielts'].includes(view.name)
+ bar.hidden=!!session||['unit','ielts','oral'].includes(view.name)
  if(bar.hidden)return
  $('#title').textContent='Грамматика'
  $('#backBtn').hidden=true
  $('#topActions').innerHTML='<button class="btn sm" id="coursePrefs">'+(view.name==='settings'?'Готово':'Настройки')+'</button>'
  $('#coursePrefs').onclick=()=>go(view.name==='settings'?'course':'settings')
- bar.innerHTML=Object.entries({course:'Темы',review:'Повторение'+(dueIds().length?' · '+dueIds().length:''),stats:'Прогресс'}).map(([k,l])=>'<button data-section="'+k+'" aria-pressed="'+(view.name===k)+'">'+l+'</button>').join('')
+ bar.innerHTML=Object.entries({course:'Темы',review:'Повторение'+(due?' · '+due:''),stats:'Прогресс'}).map(([k,l])=>'<button data-section="'+k+'" aria-pressed="'+(view.name===k)+'">'+l+'</button>').join('')
  bar.querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.section))
 }
 function summaryForCourse(){

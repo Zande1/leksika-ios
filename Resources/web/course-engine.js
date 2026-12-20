@@ -81,7 +81,20 @@ function recallMode(it,base,s){
  // Only unambiguous drills with a visible target tense become free recall.
  return ['be1','was','ps3','pc1','past2'].includes(it.u)&&/^(am|is|are|was|were|do|does|did)$/i.test(it.ans[0])?'gap':it.t
 }
+// Only these reviewed, contraction-only answer keys have an unambiguous reading.
+// Retain the contraction on screen. Expand the key, not the learner's text.
+const contractedIs=new Set(["stillyet.22", "should.48", "asas.22", "asas.44", "sup.19", "tooenough.18", "spoken.44", "even.48", "itthere.48", "adjto.19", "adjto.43", "timeprep.48", "phronoff.14", "rather.45", "rather.49", "rather.55", "asif.44", "convel.45", "tensnu.14", "tensnu.45", "tensnu.54", "hypo.19", "hypo.22", "hypo.44", "hypo.54", "refer.45", "advtime.48", "discm.19", "discm.22", "discm.45", "discm.48", "cleft2.44", "cleft2.48", "spclar.47", "spopin.47", "tq.b-useful-structures.8"])
+const contractedWould=new Set(["ellip.19", "ellip.52", "hypo.20", "hypo.45", "hypo.53", "sentpat.19", "spopin.47", "sppart2.14"])
 function courseCheck(it,typed,answers=it.ans){
+ if(contractedIs.has(it.id))answers=answers.map(a=>a.replace(/\b(he|she|it|that|there|what|where|who|how|here|when|why)['’]s\b/gi,'$1 is'))
+ if(contractedWould.has(it.id))answers=answers.map(a=>a.replace(/\b(i|you|he|she|it|we|they|that|there|who|what)['’]d\b/gi,'$1 would'))
+ if(it.u==='sentb'&&['rw','fix','tr'].includes(it.t)){
+  // Preserve clause boundaries while leaving the ordinary contraction and
+  // British/American spelling rules in place. Final stops remain optional.
+  const mark=t=>t.trim().replace(/[.!?]+$/,'').replace(/[,.;:!?]/g,ch=>' '+({',':'§comma',';':'§stop','.':'§stop'}[ch]||'§other')+' ')
+  return check(mark(typed),answers.map(mark),true,false)
+ }
+
  if(/\b(?:will|can)n't\b/i.test(String(typed).replace(/[’‘]/g,"'")))return {res:'bad'}
  if(it.u==='punct'&&['fix','gap','tr','dict','text'].includes(it.t)){
   const clean=x=>x.trim().replace(/[’‘]/g,"'").replace(/\s+/g,' ').replace(/\s*([,;:])/g,'$1').replace(/[.!?]+$/,'')

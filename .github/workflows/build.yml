@@ -2,7 +2,7 @@ name: Build IPA
 
 on:
   push:
-    branches: [main, learning-1.2]
+    branches: [main, learning-1.2, release/leksika-1.6]
   workflow_dispatch:
 
 permissions:
@@ -65,7 +65,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" Leksika.ipa --repo "${{ github.repository }}" --title "Лексика 1.5 · персональная грамматика · сборка ${{ github.run_number }}" --notes "Обновлены главный экран, навигация и курс грамматики. Файлы данных и bundle identifier сохранены. Установка поверх прежней версии с тем же Apple ID через Sideloadly. Перед обновлением сохраните копии файлов Лексики через приложение Файлы." --latest
+          gh release create "$TAG" Leksika.ipa --repo "${{ github.repository }}" --title "Лексика 1.6 · грамматика, речь и IELTS Writing · сборка ${{ github.run_number }}" --notes "Улучшены подсказки к ошибкам, добавлены разбор речи и самопроверка IELTS Writing. Файлы данных и bundle identifier сохранены. Установка поверх прежней версии с тем же Apple ID через Sideloadly. Перед обновлением сохраните копии файлов Лексики через приложение Файлы." --latest
 
       - name: Upload build log
         if: always()

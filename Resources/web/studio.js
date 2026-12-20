@@ -37,8 +37,8 @@ function bind(id,action){
 }
 function close(){
  stop=true;run++
- if(recording){NB.post('recStop',{});recording=false}
- NB.post('stop');panel?.remove();panel=null
+ if(recording&&NATIVE){NB.post('recStop',{});recording=false}
+ if(NATIVE)NB.post('stop');else window.speechSynthesis?.cancel();panel?.remove();panel=null
 }
 function show(title,html){
  if(panel)close()
@@ -57,13 +57,13 @@ function attach(){
 }
 function config(){
  let s=settings(),p=s.ai,t=s.tts
- show('Голос и ИИ','<h2>Озвучка</h2>'+select('tts','Движок',entries(Object.keys(presets)),t)+'<div id="lx-voices"></div>'+
+ show('Голос и ИИ','<p>В браузере работает системный голос. Kokoro, облачные голоса и ИИ можно посмотреть в настройках. Подключение ключей доступно в приложении iOS.</p><h2>Озвучка</h2>'+select('tts','Движок',entries(Object.keys(presets)),t)+'<div id="lx-voices"></div>'+
  select('style','Манера речи OpenAI',{'Speak clearly, slowly, A2 English.':'A1–A2 · медленно','Use natural conversational English.':'B1–B2 · разговорно','Speak fluent English at native speed.':'C1–C2 · бегло','Speak as an IELTS examiner.':'IELTS','Speak with an Australian accent.':'Австралийский акцент'},s.style)+input('speed','Скорость • 0,5–2',rate,'number')+input('gap','Пауза между фразами • 0–5 с',s.gap,'number')+
  '<h2>Учебный ИИ</h2>'+select('ai','Провайдер',{'':'Без API · прежние настройки',...entries(Object.keys(models).filter(Boolean))},p)+input('model','ID модели',s.model||models[p])+
  '<h2>Расчётный бюджет</h2><p>Облачные сервисы получают текст задания или озвучки. Включай их только с согласия на передачу текста и оплату. Внеси свою оценку в долларах. Ноль блокирует новые платные запросы. Лимит действует на оценку, реальный счёт может быть выше.</p>'+
  input('unit','Один ответ ИИ • $',s.unit,'number')+input('perK','1000 символов речи • $',s.perK,'number')+input('day','В сутки • $',s.day,'number')+input('month','В месяц • $',s.month,'number')+input('fx','₽ за доллар',s.fx,'number')+
  '<div id="lx-used"></div><h2>Повторения</h2>'+select('fsrs','Расписание',{'off':'Обычное','on':'FSRS 6 · с нового ответа'},s.fsrs?'on':'off')+input('retention','Цель FSRS • 75–97 %',s.retention,'number')+input('minutes','Занятия в день • мин',s.minutes,'number')+
- '<div class="row">'+btn('save','Сохранить',true)+btn('test','Проба голоса')+btn('ping','Проверить ИИ')+'</div><p>Проверки используют сохранённые настройки и могут стоить денег.</p>'+btn('clear','Очистить кеш аудио и ответов')+'<h2>Ключи iOS</h2><p>Ключ OpenAI общий для речи и заданий. Нажми на провайдера, чтобы добавить, заменить или удалить ключ.</p><div id="lx-keys"></div>')
+ '<div class="row">'+btn('save','Сохранить',true)+btn('test','Голос браузера')+btn('ping','Проверить ИИ')+'</div><p>Проверки используют сохранённые настройки и могут стоить денег.</p>'+btn('clear','Очистить кеш аудио и ответов')+'<h2>Ключи iOS</h2><p>Ключ OpenAI общий для речи и заданий. Нажми на провайдера, чтобы добавить, заменить или удалить ключ.</p><div id="lx-keys"></div>')
  const headings=[...panel.querySelectorAll('main>h2')]
  for(const title of headings){
   const block=document.createElement('details'),label=document.createElement('summary')
@@ -106,7 +106,7 @@ function config(){
   rate=speed;LS.set('lx-rate',rate);renderView();toast('Сохранено');info()
  })
  bind('test',()=>speak('I thought it would be difficult, but I was wrong.'))
- bind('ping',async()=>{if(!direct())throw Error('Выбери и сохрани провайдера');toast(await chat('Reply OK. '+Date.now()));await info()})
+ if(!NATIVE){for(const id of ['ping','clear','keys'])el(id).hidden=true;el('keys').previousElementSibling.textContent='Ввод ключей отключён.'}bind('ping',async()=>{if(!direct())throw Error('Выбери и сохрани провайдера');toast(await chat('Reply OK. '+Date.now()));await info()})
  bind('clear',async()=>{if(confirm('Удалить кеш? Повторный синтез в облаке может стоить денег.')){await NB.call('clearMedia',{});toast('Кеш очищен')}})
 }
 function words(){
@@ -179,7 +179,7 @@ function home(){
  bind('adapt',()=>generate('adapt',lesson()))
  bind('phrase',()=>generate('phrase',lesson()))
  bind('offline',async()=>{
-  const cfg=settings(),lines=sentences(lesson()),token=run
+  if(!NATIVE)throw Error('Предзагрузка доступна в iOS');const cfg=settings(),lines=sentences(lesson()),token=run
   if(cfg.tts==='Apple')throw Error('Голос Apple уже доступен офлайн')
   if(!confirm(lines.length+' фраз · '+cfg.tts+'. Оценка до учёта кеша: $'+(cfg.tts==='Kokoro'?0:lines.join('').length*cfg.perK/1000).toFixed(3)+'. Закрытие остановит очередь.'))return
   for(const [i,text] of lines.entries()){
@@ -191,7 +191,7 @@ function home(){
  })
 }
 const sentences=id=>S.lessons.get(id).text.split(/\n+/).flatMap(x=>splitSentences(x)).map(x=>x.trim()).filter(Boolean)
-function requireAI(){if(!canAsk())throw Error('Подключи ИИ в настройках или включи «Команды»')}
+function requireAI(){if(!canAsk())throw Error('Задания с ИИ доступны в приложении iOS')}
 async function generate(mode,id){
  requireAI()
  const weak=words().slice(0,12).map(w=>w.w||w.k).join(', ')

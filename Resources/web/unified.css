@@ -112,3 +112,47 @@ nav.tabs button[aria-current=page] svg{color:var(--accent)}
 .clinic .big{margin:0}
 .clinic summary{cursor:pointer;padding:7px 0}
 .clinic details>div,.clinic>div+div:not(:nth-child(2)){border-top:1px solid var(--line);padding-top:12px}
+
+/* Grammar, personal practice and Writing share the course palette. */
+main .reviewPanel,.writingReport,.voiceStats,.cause,.writingEditor,.hist{min-width:0;overflow-wrap:anywhere;font-size:1rem;line-height:1.5}
+.courseTools,.bandGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.courseTools .btn{min-height:48px;padding:10px 8px;font-size:.94rem;color:var(--accent);font-weight:650;background:var(--surface);border:1px solid var(--line);border-radius:15px}
+.reviewPanel h2,.voiceStats h2,#wFb h2{margin:0;font-size:1.18rem;letter-spacing:-.025em;line-height:1.35}
+.reviewPanel h3,.writingReport h3{font-size:1.02rem;margin:0;line-height:1.35}
+.reviewPanel p,.writingReport p{margin:4px 0 8px}
+.reviewPanel small,.reviewPanel .small,.voiceStats .small,.writingReport small,.reviewRow small{display:block;font-size:.88rem;line-height:1.45;color:var(--muted)}
+.reviewPanel .inp{font:inherit;font-size:1rem;resize:vertical;line-height:1.5}
+.reviewPanel .btn,.reviewPanel .linkbtn,.voiceStats .btn{min-height:44px;margin:0;white-space:normal}
+.reviewPanel label[for]{font-weight:650;display:block}
+.reviewPanel .eyebrow{color:var(--accent);margin:0}
+#oralNext{padding:6px 0;text-align:left;align-self:flex-start}
+#oralResult:empty,#oralHistory:empty{display:none}
+#oralResult,#wLocal,#wFb{scroll-margin-top:80px}
+.reviewRow{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:14px;border:0;background:none;padding:13px 0;border-top:1px solid var(--line);min-height:48px}
+.reviewRow>span:last-child{color:var(--accent);font-size:.9rem;font-weight:650}
+.finding,.criterion label{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:10px 0;cursor:pointer}
+.finding{border-top:1px solid var(--line)}
+.finding input,.criterion input{width:21px;height:21px;flex:none;margin:2px 0 0;accent-color:var(--accent)}
+.finding span[lang]{margin:5px 0;display:flex;gap:10px;flex-wrap:wrap}
+.finding s,#wError{color:var(--danger)}
+.finding strong,.criterion b,.bandGrid b{color:var(--accent)}
+.cause{padding:10px 13px;background:var(--surface);border-radius:14px;font-size:.94rem}
+.cause b{display:block;margin-bottom:3px}
+.clinic details.cause{background:var(--shade);margin:9px 0 2px;padding:6px 12px}
+.clinic #resumeClinic{margin-top:10px}
+.clinic #endClinic{min-height:44px}
+.writingEditor{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.writingEditor summary{padding:12px 0;color:var(--accent);font-weight:650;cursor:pointer}
+.writingEditor details{border-top:1px solid var(--line)}
+#wExternal>label,#wNote:not(:empty),#wError:not(:empty){margin:12px 0 7px}
+#wExternal textarea{margin-bottom:12px}
+.criterion{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.criterion b{display:block;margin:10px 0 5px;font-size:.92rem}
+.criterion label{align-items:center;font-size:.94rem}
+.criterion:has(input:checked) label{color:var(--accent)}
+.bandGrid{margin:14px 0 8px}
+.bandGrid>div{background:var(--shade);padding:12px;border-radius:14px;display:flex;flex-direction:column;justify-content:space-between}
+.bandGrid b{display:block;font-size:1.45rem;font-variant-numeric:tabular-nums}
+.writingReport h3{margin-top:14px}
+#oralGuide{margin-top:-6px}
+@media(max-width:370px){.courseTools{gap:6px}.courseTools .btn{font-size:.88rem}.reviewRow{flex-wrap:wrap;gap:6px}.bandGrid>div{padding:10px}}

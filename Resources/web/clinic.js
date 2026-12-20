@@ -98,15 +98,16 @@ function noteAttempt(s,r){
  if(hist.some(x=>x.day===day&&x.id===it.id&&x.result!=='prior'))return
  st.clinicUndo={key,hist}
  const result=st.helped?'help':r.res==='bad'?'miss':st.mode==='mc'?'pick':'produce'
- db[key]=[...hist.filter(x=>x.result!=='prior'),{id:it.id,day,result}].slice(-10)
+ db[key]=[...hist.filter(x=>x.result!=='prior'),{id:it.id,day,result,cause:result==='miss'?st.cause:undefined}].slice(-10)
 }
 function undoClinic(st){
  if(st.clinicUndo){const {key,hist}=st.clinicUndo;clinicHistory()[key]=hist;delete st.clinicUndo}
 }
-function clinicRanks(){
- const out=[]
- for(const [key,hist] of Object.entries(clinicHistory())){
-  const h=hist.filter(x=>ITEMS.has(x.id)&&skillKey(ITEMS.get(x.id))===key)
+function clinicRanks(only){
+ const out=[],today=dayKey(),db=clinicHistory()
+ for(const [key,hist] of (only?[[only,db[only]||[]]]:Object.entries(db))){
+  if(!Array.isArray(hist))continue
+  const h=hist.filter(x=>x&&typeof x.day==='string'&&ITEMS.has(x.id)&&skillKey(ITEMS.get(x.id))===key)
   const last=h.findLastIndex(x=>['miss','help','prior'].includes(x.result))
   if(last<0)continue
   const tail=h.slice(last+1),recent=h.slice(-8),miss=recent.filter(x=>x.result==='miss')
@@ -116,9 +117,10 @@ function clinicRanks(){
   const weak=ids.size>=2&&miss.length/recent.filter(x=>x.result!=='help').length>=.25
   const label=h[last].result==='prior'?'Из прежних ошибок':separate?'Проверить без вариантов':weak?'Повторяющиеся ошибки':h[last].result==='help'?'После подсказки':'Проверить ещё раз'
   const it=ITEMS.get(h[last].id),u=UNIT(it.u)
-  const wait=separate&&h.at(-1).day===dayKey()
-  out.push({key,u,it,label,wait,weak,h,miss:miss.length,n:recent.filter(x=>!['prior','help'].includes(x.result)).length,
-    score:(wait?-20:0)+(weak?5:0)+miss.length*2-tail.length+(h.at(-1).day<dayKey()?2:0)})
+  const wait=separate&&h.at(-1).day===today
+  const cause=h[last].cause
+  out.push({key,u,it,label,wait,weak,h,cause,miss:miss.length,n:recent.filter(x=>!['prior','help'].includes(x.result)).length,
+    score:(wait?-20:0)+(weak?5:0)+miss.length*2-tail.length+(h.at(-1).day<today?2:0)})
  }
  return out.sort((a,b)=>b.score-a.score||b.h.at(-1).day.localeCompare(a.h.at(-1).day))
 }
@@ -137,20 +139,45 @@ function clinicQueue(rows,limit=8){
  }
  return q.map(it=>it.id)
 }
+function clinicCheckpoint(){
+ const c=S.clinicRun
+ if(!c||!Array.isArray(c.q)||!Number.isInteger(c.i)||c.i<1||c.i>=c.q.length)return null
+ if(!Number.isInteger(c.total)||c.total<1||c.total>c.q.length||!Number.isInteger(c.right)||!Number.isInteger(c.wrong)||c.right+c.wrong>c.total)return null
+ if(!Array.isArray(c.tried)||!Array.isArray(c.shownIds)||!c.again||typeof c.again!=='object')return null
+ if(!c.q.every(id=>{const it=ITEMS.get(id);return trackable(it)&&!it.test}))return null
+ return c
+}
 function showClinic(){
  if(!['course','stats','review'].includes(view.name))return
- const rows=clinicRanks(),home=view.name==='course',stats=view.name==='stats'
- if(home&&!rows.length)return
+ const rows=clinicRanks(),home=view.name==='course',stats=view.name==='stats',run=clinicCheckpoint()
+ if(home&&!rows.length&&!run)return
  const box=document.createElement('section')
  box.className='panel clinic'
- const top=rows[0],ready=rows.filter(x=>!x.wait),q=clinicQueue(ready)
+ const top=rows[0],ready=rows.filter(x=>!x.wait),q=run?[]:clinicQueue(ready)
  box.innerHTML='<div class="clinicTag">Моя грамматика</div>'
- if(!top)box.innerHTML+='<b>Пока нет правил для разбора</b><div class="muted small">Решай задания курса. Здесь появятся ошибки и ответы с подсказкой.</div>'
- else {
-  for(const row of rows.slice(0,home?1:stats?rows.length:3)){
+ if(run){
+  const resume=document.createElement('div')
+  const left=run.q.length-run.i
+  resume.innerHTML='<b>Тренировка по ошибкам</b><div class="small muted">Осталось '+left+' '+plural(left,'задание','задания','заданий')+' с учётом повторов</div>'+
+   '<button class="btn primary big" id="resumeClinic">Продолжить тренировку</button>'+
+   '<button class="linkbtn" id="endClinic">Завершить досрочно</button>'
+  resume.querySelector('#resumeClinic').onclick=()=>startSession({kind:'clinic',q:run.q,resume:run})
+  resume.querySelector('#endClinic').onclick=()=>{delete S.clinicRun;saveNow();render();tip('Ответы учтены. Можно начать новую тренировку.')}
+  box.append(resume)
+ }
+ if(!top&&!run)box.innerHTML+='<b>Пока нет правил для разбора</b><div class="muted small">Решай задания курса. Здесь появятся ошибки и ответы с подсказкой.</div>'
+ if(top){
+  function ruleView(row){
    const wrap=document.createElement('div')
    const info=row.wait?'Вернись завтра для проверки по памяти':row.label
    wrap.innerHTML='<div class="small muted">'+info+(row.n?' · ошибок '+row.miss+' из '+row.n:'')+'</div><b>'+esc(row.u.en)+'</b><div>'+esc(row.u.rules[row.it.rule][S.lang]||row.u.rules[row.it.rule].ru)+'</div>'
+   if(row.cause&&Object.hasOwn(Coach.forms,row.cause)){
+    const count=row.h.slice(-8).filter(x=>x.result==='miss'&&x.cause===row.cause).length
+    const detail=document.createElement('details')
+    detail.className='cause'
+    detail.innerHTML='<summary>'+esc(Coach.forms[row.cause][0])+(count>1?' · '+count+' '+plural(count,'раз','раза','раз'):'')+'</summary>'+esc(Coach.forms[row.cause][1])
+    wrap.append(detail)
+   }
    if(!home&&row.it.q&&!row.it.test){
     const sample=document.createElement('details')
     sample.className='small'
@@ -161,17 +188,32 @@ function showClinic(){
    btn.className='linkbtn';btn.textContent='Разобрать правило'
    btn.onclick=()=>{unitPane='rule';go('unit',row.u.id)}
    wrap.append(btn)
-   if(!home){
+   if(!home&&!run){
     const train=document.createElement('button')
     train.className='linkbtn';train.textContent='Тренировать отдельно'
     train.onclick=()=>startSession({kind:'clinic',q:clinicQueue([row],5)})
     wrap.append(train)
    }
-   if(stats&&box.children.length>3){
-    let more=box.querySelector('details')
-    if(!more){more=document.createElement('details');more.innerHTML='<summary>Ещё правил · '+(rows.length-3)+'</summary>';box.append(more)}
-    more.append(wrap)
-   }else box.append(wrap)
+   return wrap
+  }
+  for(const row of rows.slice(0,home?1:3))box.append(ruleView(row))
+  if(stats&&rows.length>3){
+   // A long history can contain hundreds of rules. Construct the extra
+   // controls only when the learner expands them, in groups of 12.
+   const more=document.createElement('details'),next=document.createElement('button')
+   more.className='otherRules'
+   more.innerHTML='<summary>Ещё правил · '+(rows.length-3)+'</summary>'
+   next.className='btn';next.id='moreRules'
+   let cursor=3
+   function appendBatch(){
+    const end=Math.min(cursor+12,rows.length)
+    while(cursor<end)more.insertBefore(ruleView(rows[cursor++]),next)
+    if(cursor===rows.length)next.remove()
+    else next.textContent='Показать ещё '+Math.min(rows.length-cursor,12)
+   }
+   more.ontoggle=()=>{if(more.open&&cursor===3)appendBatch()}
+   next.onclick=appendBatch;next.textContent='Показать правила'
+   more.append(next);box.append(more)
   }
   if(q.length){
    const b=document.createElement('button');b.className='btn primary big';b.id='trainClinic'
@@ -184,7 +226,7 @@ function showClinic(){
   }
  }
  if(!home)box.insertAdjacentHTML('beforeend','<details class="small muted"><summary>Как это считается?</summary>Учитываем первую попытку за день для каждого задания. Две ошибки в разных заданиях при доле от 25% за последние 8 попыток — сигнал для повторения. Подсказки учитываем отдельно. Распознанные опечатки, упражнения на произношение, диктанты и задания на несколько ошибок не влияют. Чтобы убрать правило из списка, ответь верно в двух разных заданиях после ошибки, хотя бы раз — в другой день без вариантов. Старые ошибки служат только поводом для проверки.</details>')
- if(home)$('#courseLead').after(box);else $('#view').prepend(box)
+ if(home)$('.courseTools').after(box);else $('#view').prepend(box)
 }
 function clinicTransfer(s){
  if(s.kind!=='clinic'||!s.q.length)return

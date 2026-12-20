@@ -1080,15 +1080,15 @@ function jump(target){
  else if(target==='grammar')$('#gramLayer iframe')?.contentWindow?.courseHome?.()
  else{Studio.close();renderView();scrollTo(0,0)}
 }
-function dashboard(){
- const v=$('#view'),r=S.days[today()]||{},g=gramInfo()||{},count=dueKeys().length
+function dashboard(queue=dueKeys()){
+ const v=$('#view'),r=S.days[today()]||{},g=gramInfo()||{},count=queue.length
  const lesson=S.lessons.get(curLesson),info=LS.get('lx-course-summary',{})
  $('#title').textContent='Сегодня'
  $('#topActions').innerHTML='<button class="icon-btn" aria-label="Настройки" id="prefs">'+glyph('settings')+'</button>'
  $('#prefs').onclick=()=>jump('settings')
  const row=(icon,title,sub,route)=>'<button class="hub-row" data-route="'+route+'"><i>'+glyph(icon)+'</i><span><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></span>'+glyph('arrow')+'</button>'
  const progress=lesson?Math.min(100,Math.round((S.prog[curLesson]?.pos||0)/Math.max(1,lessonInfo(curLesson).total)*100)):0
- v.innerHTML='<div class="eyebrow">'+esc(new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}))+(NATIVE?'':' · Веб-демо')+'</div>'+
+ v.innerHTML='<div class="eyebrow">'+esc(new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}))+(NATIVE?'':' · Лексика 1.6')+'</div>'+
  '<button class="focus-card" id="resume"><small>'+(lesson?'Чтение · '+progress+'%':'Библиотека')+'</small><strong>'+esc(lesson?.title||'Выбери текст')+'</strong><span>'+(lesson?(progress?'Продолжить':'Читать'):'К текстам')+glyph('arrow')+'</span></button>'+
  '<h2 class="section-name">Занятия</h2><div class="stack">'+
  row('grammar','Грамматика',info.title||'Курс от A1 до C2','grammar')+
@@ -1108,6 +1108,8 @@ function preferences(){
  box.querySelector('h2').textContent='Оформление и чтение'
  box.insertAdjacentHTML('beforebegin','<button class="hub-row" id="apiPrefs"><i>'+glyph('practice')+'</i><span><b>Голос и ИИ</b><small>Озвучка, ключи, бюджет и FSRS</small></span>'+glyph('arrow')+'</button>')
  $('#apiPrefs').onclick=Studio.config
+ box.insertAdjacentHTML('beforebegin','<button class="hub-row" id="backupPrefs"><i>'+glyph('progress')+'</i><span><b>Скачать резервную копию</b><small>Тексты, слова и грамматика · JSON</small></span></button>')
+ $('#backupPrefs').onclick=exportJson
 }
 function grammarScreen(){
  let layer=$('#gramLayer')
@@ -1228,20 +1230,21 @@ function dueKeys(){const now=Date.now(),old=[],fresh=[],known=[];
   for(const w of old)add(w);for(const w of fresh){if(nf>=nl)break;if(add(w))nf++}for(const w of known.slice(0,15))add(w);
   return out}
 function waitingNew(){let n=0;const now=Date.now();for(const w of S.words.values())if((w.status||1)<5&&!w.last&&isDue(w,now))n++;return Math.max(0,n-(newLeft()===Infinity?n:newLeft()))}
-function updateBadge(){const n=mode==='loading'?0:dueKeys().length;const b=$('#dueBadge');b.hidden=!n;b.textContent=n>99?'99+':n}
+function updateBadge(){const queue=mode==='loading'?[]:dueKeys(),n=queue.length;const b=$('#dueBadge');b.hidden=!n;b.textContent=n>99?'99+':n;return queue}
 
 function renderView(){
   document.querySelectorAll('nav.tabs button').forEach(b=>{if(b.dataset.go===(TAB_OF[view]||view))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   $('#topActions').innerHTML='';
   const v=$('#view');
   if(mode==='loading'){$('#title').textContent='Лексика';v.innerHTML=`<div class="empty">${loadErr?esc(loadErr):'<span class="spin"></span> Загружаю тексты и слова…'}</div>`;return}
-  updateBadge();
+  const queue=updateBadge();
   document.body.classList.toggle('courseOn',view==='grammar')
   document.body.classList.toggle('practiceOn',view==='practice')
   if($('#gramLayer'))$('#gramLayer').hidden=view!=='grammar'
   if(view==='grammar'||view==='practice')v.replaceChildren()
-  ;({today:dashboard,grammar:grammarScreen,practice:practiceScreen,settings:preferences,library:renderLibrary,book:renderBook,read:renderReader,words:renderWords,cards:renderCards,progress:renderProgress})[view]();
+  ;({today:dashboard,grammar:grammarScreen,practice:practiceScreen,settings:preferences,library:renderLibrary,book:renderBook,read:renderReader,words:renderWords,cards:renderCards,progress:renderProgress})[view](queue);
   pageTools();syncPlayer();
+
   if(offline)v.insertAdjacentHTML('afterbegin','<div class="banner" id="offBanner">Нет связи — показаны сохранённые данные. Изменения отправятся, когда интернет вернётся.</div>');
 }
 
@@ -2038,11 +2041,11 @@ function buildChoice(w,dir){
   return shuffle([right,...out]).map(t=>({t,ok:t===right}));
 }
 let gradeLock=0;
-function renderCards(){
+function renderCards(queue){
   $('#title').textContent='Карточки';
   const auto=LS.get('lx-autospeak',true);const dir=LS.get('lx-dir','mix');
   if(!session){
-    const due=dueKeys();const learning=learningCount();
+    const due=queue||dueKeys();const learning=learningCount();
     $('#view').innerHTML=`${viewSeg('cards')}<div class="panel" style="align-items:flex-start"><div class="big-num">${due.length}</div><div class="muted">карточек к повторению сейчас</div>
       <div class="row"><button class="btn primary" id="startDue" ${due.length?'':'disabled'}>Начать повторение</button>
       ${!due.length&&learning?'<button class="btn" id="startAhead">Повторить заранее</button>':''}</div></div>
@@ -2158,7 +2161,7 @@ function periodPanel(){
       return `<div class="pr${any?'':' none'}"><span class="l">${esc(r.label)}</span><span class="v">${any?fmtDur(r.rsec).replace('—','0 мин'):'—'}</span>${r.rsec?`<span class="t"><i style="width:${Math.max(2,r.rsec/mx*100)}%"></i></span>`:''}${d?`<span class="d">${d}</span>`:''}</div>`}).join('')}</div>
     <div class="small muted">Главное число в строке — время на вкладке «Чтение». Грамматика считается отдельно и в него не входит.</div></div>`;
 }
-function renderProgress(){
+function renderProgress(queue=dueKeys()){
   $('#title').textContent='Прогресс';
   const known=knownCount();const fam=famCount();
   const f5=freqKnown();const ci=cefrOf(f5);const nextC=CEFR[ci+1];const pc=paceF5(f5);
@@ -2205,7 +2208,7 @@ function renderProgress(){
     <div class="panel"><h2>Мои слова по уровням</h2><div class="dist">
       ${[1,2,3,4].map(n=>`<div class="r"><span>Уровень ${n}</span><span class="t"><i style="width:${lv[n-1]/dmax*100}%;background:var(--l${n});${n>2?'box-shadow:inset 0 0 0 1px var(--l1)':''}"></i></span><span class="n">${fmtN(lv[n-1])}</span></div>`).join('')}
       <div class="r"><span>Знаю ✓</span><span class="t"><i style="width:${known/dmax*100}%;background:var(--accent)"></i></span><span class="n">${fmtN(known)}</span></div>
-    </div><div class="small muted">В изучении: ${fmtN(lingqs)}, из них фраз: ${fmtN(phrases)}. Игнорируется: ${fmtN(ign)}. К повторению сейчас: ${fmtN(dueKeys().length)}.</div></div>
+    </div><div class="small muted">В изучении: ${fmtN(lingqs)}, из них фраз: ${fmtN(phrases)}. Игнорируется: ${fmtN(ign)}. К повторению сейчас: ${fmtN(queue.length)}.</div></div>
     <span class="label">За всё время</span>
     <div class="tiles">
       <div class="tile"><b>${fmtN(read)}</b><span>слов прочитано (с повторными прочтениями)</span></div>
@@ -2217,8 +2220,9 @@ function renderProgress(){
     </div>
     <details class="how"><summary>Как считаются чтение и время</summary><div class="small muted">Слова засчитываются по страницам: каждая перевёрнутая страница сразу попадает в «прочитано», поэтому главу можно читать несколько дней. Время идёт только на вкладке «Чтение», пока ты листаешь, нажимаешь слова или слушаешь; через минуту без действий счёт останавливается. Скорость считается только по страницам, прочитанным в темпе от ${WPM_MIN} до ${WPM_MAX} слов в минуту: пролистанные за секунды и оставленные открытыми в неё не попадают.</div></details>
     <div class="panel"><h2>Данные</h2>
-      ${downloads||NATIVE?`<div class="row"><button class="btn" id="expCsv">Слова в CSV (для Anki)</button><button class="btn" id="expJson">Резервная копия</button></div>`:'<div class="small muted">Сохранение файлов недоступно в этом окне.</div>'}
-      <div class="row"><button class="btn ${restoreArm?'danger':''}" id="impJson">${restoreArm?'Выбрать файл копии':'Восстановить из копии'}</button>${restoreArm?'<span class="small muted">Полная копия добавит недостающие тексты, слова и дни, а грамматику возьмёт из копии, если там пройдено больше. Ежедневная копия из папки Backups заменяет слова и прогресс целиком.</span>':''}</div>
+      <div class="small muted">В копию входят тексты, слова, прогресс и грамматика. Сохрани файл, прежде чем очищать данные браузера или менять устройство.</div>
+      <div class="row"><button class="btn" id="expJson">Резервная копия</button><button class="btn" id="expCsv">Слова в CSV (для Anki)</button></div>
+      <div class="row"><button class="btn ${restoreArm?'danger':''}" id="impJson">${restoreArm?'Выбрать файл копии':'Восстановить из копии'}</button>${restoreArm?'<span class="small muted">Полная копия добавит недостающие тексты, слова и дни. Если уже есть занятия по грамматике, их замену нужно подтвердить отдельно. Ежедневная копия из папки Backups заменяет слова и прогресс целиком.</span>':''}</div>
     </div>
     <div class="small muted">Статистика по дням ведётся с первого запуска. Ступени — шкала приложения по числу известных слов, а не уровень CEFR или LingQ.</div>`;
   document.querySelectorAll('[data-per]').forEach(b=>b.onclick=()=>{LS.set('lx-statper',b.dataset.per);const y=scrollY;renderProgress();scrollTo(0,y)});
@@ -2245,27 +2249,55 @@ function chartKnown(days,known){
 }
 async function saveFile(filename,data){
   if(NATIVE){try{await NB.call('share',{filename,data});toast('Готово')}catch(e){}return}
-  if(!downloads){toast('Сохранение файлов недоступно здесь');return}
+  if(!downloads){
+    try{
+      const type=filename.endsWith('.csv')?'text/csv;charset=utf-8':'application/json;charset=utf-8';
+      const url=URL.createObjectURL(new Blob([data],{type}));
+      const link=document.createElement('a');
+      link.href=url;link.download=filename;link.hidden=true;
+      document.body.append(link);
+      try{link.click()}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+      toast('Проверь загрузки браузера и сохрани файл.');
+    }catch{toast('Браузер не смог скачать файл. Открой Лексику в Safari и разреши загрузки.')}
+    return
+  }
   try{await downloads.save({filename,data});toast('Готово')}catch(e){if(e&&e.code!=='declined')toast('Не удалось сохранить файл ('+(e.code||'ошибка')+')')}
 }
 function exportCsv(){
-  const q=s=>'"'+String(s||'').replace(/"/g,'""')+'"';
+  const q=s=>{
+    const value=String(s??'');
+    const safe=/^[\s]*[=+@-]/.test(value)?"'"+value:value;
+    return '"'+safe.replace(/"/g,'""')+'"';
+  };
   const rows=[['word','translation','transcription','context','level'].join(',')];
   for(const w of S.words.values())rows.push([w.w||w.k,w.tr,w.ipa,w.ctx,w.status===5?'known':w.status].map(q).join(','));
   saveFile('leksika-words-'+today()+'.csv','\uFEFF'+rows.join('\n'));
 }
 function grammarState(){let g=null;try{g=window.__NATIVE_GRAMMAR}catch(e){}if(!g||typeof g!=='object')g=LS.get('gr1',null);return g}
-function restoreGrammar(g){LS.set('gr1',g);try{window.__NATIVE_GRAMMAR=g}catch(e){}if(NATIVE)NB.post('saveGrammar',JSON.stringify(g));const f=document.querySelector('#gramLayer iframe');if(f)try{f.contentWindow.location.reload()}catch(e){}}
+function restoreGrammar(g){
+  if(!LS.set('gr1',g)&&!NATIVE){
+    toast('В браузере нет места для грамматики. Текущий прогресс сохранён.');return false;
+  }
+  window.__NATIVE_GRAMMAR=g;
+  if(NATIVE)NB.post('saveGrammar',JSON.stringify(g));
+  const frame=document.querySelector('#gramLayer iframe')?.contentWindow;
+  if(frame){if(frame.replaceCourseData)frame.replaceCourseData();else frame.location.reload()}
+  return true;
+}
+function hasGrammarWork(g){
+  if(!g)return false;
+  return !!(g.wcur||g.clinicRun||['items','steps','mocks','spokenLog','free','say','tests','curs','clinic'].some(k=>Object.keys(g[k]||{}).length));
+}
 function exportJson(){
   const g=grammarState();
-  saveFile('leksika-backup-'+today()+'.json',JSON.stringify({app:'leksika',v:2,lessons:Object.fromEntries(S.lessons),words:Object.fromEntries(S.words),kn:Object.fromEntries(S.kn),prog:S.prog,days:S.days,...(g?{grammar:g}:{})}));
+  saveFile('leksika-backup-'+today()+'.json',JSON.stringify({app:'leksika',v:2,lessons:Object.fromEntries(S.lessons),words:Object.fromEntries(S.words),kn:Object.fromEntries(S.kn),prog:S.prog,days:S.days,reviewSession:sessionData(),...(g?{grammar:g}:{})}));
 }
 $('#backupIn').onchange=async e=>{
   const f=e.target.files&&e.target.files[0];if(!f)return;
   try{
     const d=JSON.parse(decodeText(await f.arrayBuffer()));
     if(d&&!d.app&&d.items&&d.steps&&d.days&&!d.words){   /* a grammar file from the daily copies */
-      toast(`Прогресс грамматики из копии: пройдено тем ${Object.keys(d.steps).length}. Заменить им текущий?`,'Заменить',()=>{restoreGrammar(d);toast('Грамматика восстановлена')});return}
+      toast(`Прогресс грамматики из копии: пройдено тем ${Object.keys(d.steps).length}. Заменить им текущий?`,'Заменить',()=>{if(restoreGrammar(d))toast('Грамматика восстановлена')});return}
     if(d&&!d.app&&d.v&&d.words&&d.kn){   /* a daily copy made by the iPhone app: it holds words and progress, not texts */
       toast(`Автокопия: ${fmtN(Object.keys(d.words).length)} слов в изучении. Заменить ею текущие слова и прогресс?`,'Заменить',()=>{
         for(const k of [...S.words.keys()])if(!d.words[k])vocabWrite(k,null,undefined);
@@ -2283,8 +2315,20 @@ $('#backupIn').onchange=async e=>{
     for(const [k,v] of Object.entries(d.kn||{}))if(!S.kn.has(k)&&!S.words.has(k))vocabWrite(k,undefined,v);
     for(const [id,p] of Object.entries(d.prog||{}))if(!S.prog[id])setProg(id,p,0);
     for(const [day,r] of Object.entries(d.days||{}))if(!S.days[day]){S.days[day]=r;if(db)await queue('day',()=>db.collection('days').doc(day).set(r))}
-    if(d.grammar&&typeof d.grammar==='object'){const cur=grammarState();const n=o=>Object.keys((o&&o.items)||{}).length;if(n(d.grammar)>=n(cur))restoreGrammar(d.grammar)}
-    persistLocal();toast('Копия восстановлена');renderView();
+    if(!session&&d.reviewSession&&Array.isArray(d.reviewSession.again))session=restoreSession(d.reviewSession);
+    persistLocal();renderView();
+    if(d.grammar&&typeof d.grammar==='object'&&d.grammar.items&&d.grammar.steps){
+      const cur=grammarState();
+      if(hasGrammarWork(cur)&&JSON.stringify(cur)!==JSON.stringify(d.grammar)){
+        const before=Object.keys(cur.items||{}).length,after=Object.keys(d.grammar.items).length;
+        toast('Недостающие данные добавлены. Заменить грамматику вместе с эссе и речью? Заданий сейчас '+before+', в копии '+after+'.','Заменить',()=>{
+          if(restoreGrammar(d.grammar))toast('Грамматика восстановлена')
+        },18000);
+        return;
+      }
+      if(!restoreGrammar(d.grammar))return;
+    }
+    toast('Копия восстановлена');
   }catch(err){toast((err&&err.message)||'Не удалось прочитать копию')}
 };
 
