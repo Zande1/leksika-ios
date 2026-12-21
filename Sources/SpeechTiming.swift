@@ -62,14 +62,33 @@ struct KokoroClip {
             func sample(_ i: Int) -> Int {
                 Int(Int16(littleEndian: bytes.loadUnaligned(fromByteOffset: 44 + 2*i, as: Int16.self)))
             }
-            // Kokoro adds low-level padding to *both* ends. Keep a little room
-            // around quiet consonants. Never remove gaps inside a sentence.
-            var lo = 0, hi = count
-            while lo < hi && abs(sample(lo)) < 16 { lo += 1 }
-            while hi > lo && abs(sample(hi - 1)) < 16 { hi -= 1 }
+            // Some Kokoro voices leave faint, detached bursts in the padding.
+            // Find speech in 5 ms windows from each end. Retain quieter sounds
+            // adjacent to speech (e.g. /h/, /s/) plus a 10 ms safety margin.
+            func padding(fromEnd: Bool) -> Int {
+                let window = hz / 200
+                var offset = 0, edge = 0
+                while offset < count {
+                    let end = min(offset + window, count)
+                    var energy = 0, peak = 0
+                    for j in offset..<end {
+                        let x = sample(fromEnd ? count - 1 - j : j)
+                        energy += x * x
+                        peak = max(peak, abs(x))
+                    }
+                    // Thresholds are in 16-bit PCM units. The peak check keeps
+                    // brief consonants even in a window with little energy.
+                    let length = end - offset
+                    if peak >= 164 || energy >= 80 * 80 * length {
+                        return max(0, edge - hz / 100)
+                    }
+                    if energy < 44 * 44 * length { edge = end }
+                    offset = end
+                }
+                return count
+            }
+            let lo = padding(fromEnd: false), hi = count - padding(fromEnd: true)
             guard hi > lo else { throw Invalid.silent }
-            lo = max(0, lo - hz / 100)
-            hi = min(count, hi + hz / 100)
             let voice = hi - lo, gap = timing.gapFrames(at: hz)
             let size = voice * timing.passes + gap * (timing.passes - (last ? 1 : 0))
             guard size <= Int(UInt32.max) else { throw Invalid.wave }

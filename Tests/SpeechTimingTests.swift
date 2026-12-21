@@ -66,6 +66,21 @@ struct SpeechTimingTests {
         try verify(example)
         let short = try KokoroClip(wave: example, timing: SpeechTiming([:]), last: true)
         precondition(short.speechFrames == middle.count + 480, "Only padding at the edges may be removed")
+        // A faint detached burst at either edge used to keep ~0.5 s of model
+        // padding. A quiet consonant touching a spoken word must survive.
+        var noisy = quiet
+        noisy[8] = 128
+        for i in 1200..<1680 { noisy[i] = i % 2 == 0 ? 58 : -58 }
+        let soft = Array(repeating: Int16(48), count: 720)
+        let word = soft + middle + soft
+        let noisyWave = wav(noisy + word + noisy.reversed())
+        let clean = try KokoroClip(wave: noisyWave, timing: SpeechTiming(["gap": 0]), last: false)
+        precondition(clean.speechFrames == word.count + 480)
+        precondition(clean.samples[240..<(240 + word.count)].elementsEqual(word.map { Float($0) / 32768 }))
+        let spaced = try KokoroClip(wave: noisyWave, timing: SpeechTiming(["gap": 1]), last: false)
+        precondition(spaced.samples.count == clean.samples.count + 24000)
+        precondition(spaced.samples.prefix(clean.samples.count).elementsEqual(clean.samples))
+        precondition(spaced.samples.suffix(24000).allSatisfy { $0 == 0 })
         for bad in [Data(),wav(quiet),Data(example.dropLast())] {
             do {
                 _ = try KokoroClip(wave: bad, timing: SpeechTiming([:]), last: true)
