@@ -1,10 +1,21 @@
-# Лексика для iPhone
+# Лексика 1.8 для iPhone
 
-Нативная оболочка для читалки «Лексика»: озвучка всеми голосами iPhone (включая Premium / Enhanced),
-перевод Apple на устройстве с запасным вариантом через Google, данные в файлах `leksika.json` (слова и прогресс) и `leksika.lessons.json` (тексты) — видны в «Файлах».
+[Скачать Leksika.ipa](https://github.com/Zande1/leksika-ios/releases/latest/download/Leksika.ipa) · [Что изменилось и как обновиться](RELEASE.md)
 
-Сборка идёт автоматически в GitHub Actions при каждом push в `main`: вкладка **Actions** → последний запуск →
-**Artifacts** → `Leksika-ipa`. Устанавливается через Sideloadly.
+Читалка для английского языка, курс грамматики и тренажёры. Озвучка работает с системными голосами iPhone и локальной моделью Kokoro. Приложение хранит слова, книги и учебный прогресс на устройстве.
+
+## Сборка и проверка
+
+GitHub Actions собирает приложение для iOS 18 и новее. После успешной сборки основной ветки файл без подписи появляется в разделе Releases. Запуск для другой ветки сохраняет артефакт `Leksika-ipa`.
+
+Для проверки веб-интерфейса в Node.js 24 выполни `npm install --ignore-scripts` и `npm test`. Проверка охватывает в том числе чтение, грамматику, таймеры, передачу настроек звука и совместимость сохранений.
+
+Для проверки интервалов на Swift без загрузки модели выполни
+
+```sh
+swiftc -O -parse-as-library Sources/SpeechTiming.swift Sources/KokoroPlayback.swift Tests/SpeechTimingTests.swift -o /tmp/leksika-speech-check
+/tmp/leksika-speech-check
+```
 
 ## Версия 1.1 — сохранение прогресса
 

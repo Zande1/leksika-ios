@@ -311,7 +311,7 @@ select{border-radius:14px}
   <button data-go="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Настройки</button>
 </div></nav>
 
-<script src="lessons.js"></script><script src="word-index.js"></script>
+<script src="phrases.js"></script><script src="activity.js"></script><script src="lessons.js"></script><script src="meaning.js"></script><script src="word-index.js"></script>
 <script>
 "use strict";
 /* ================= helpers ================= */
@@ -390,17 +390,51 @@ function saveNow(){
 window.replaceCourseData=()=>{replaced=true;clearTimeout(saveT);location.reload()}
 function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,300)}
 
-/* ---- active time: every second spent in the trainer (theory, exercises, statistics) while something happens.
-   It stops a minute after the last touch, when the app is in the background, and when Лексика covers the trainer. ---- */
-let lastAct=Date.now(),pendAct=0;
-['touchstart','scroll','click','keydown','input'].forEach(ev=>addEventListener(ev,()=>{lastAct=Date.now()},{passive:true,capture:true}));
-function shownNow(){if(document.hidden)return false;try{if(EMB){const f=window.frameElement;if(f&&f.parentElement&&f.parentElement.hidden)return false;if(PARENT.document.hidden)return false}}catch(e){}return true}
-function flushAct(){if(pendAct>0){const d=dayRec();d.act=(d.act||0)+pendAct;pendAct=0;save()}}
-setInterval(()=>{if(!shownNow()||Date.now()-lastAct>60000){flushAct();return}pendAct++;if(pendAct>=20)flushAct()},1000);
+/* Share the parent timer while embedded. The standalone course observes the
+   same visibility, interaction and idle rules, without a second parent timer. */
+let courseClock
+function studyScreen(){
+  if(replaced)return false
+  if(session)return session.i<session.q.length
+  if(view.name==='ielts')return view.arg==='write'||view.arg==='speak'&&!!MOCK&&MOCK.i<MOCK.steps.length
+  return view.name==='unit'||view.name==='oral'
+}
+function creditCourse(date,ms){
+  const d=S.days[date]||(S.days[date]={n:0,ok:0,sec:0})
+  const base=(n,s)=>Math.max(0,Number.isFinite(n)?n:0,Number.isFinite(s)?s*1000:0)
+  d.activeMs=base(d.activeMs,d.act)+ms
+  d.act=Math.floor(d.activeMs/1000)
+  if(session&&session.state){
+    session.activeMs=(session.activeMs||0)+ms
+    if(!session.state.done){
+      d.answerMs=base(d.answerMs,d.sec)+ms
+      d.sec=Math.floor(d.answerMs/1000)
+    }
+  }
+}
+function mergeCourseTime(date,other){
+  const d=S.days[date]||{n:0,ok:0,sec:0}
+  let changed=false
+  for(const key of ['act','sec','activeMs','answerMs']){
+    if(Number.isFinite(other?.[key])&&other[key]>(d[key]||0)){d[key]=other[key];changed=true}
+  }
+  if(changed)S.days[date]=d
+  return changed
+}
+function initCourseClock(){
+  const adapter={win:window,frame:window.frameElement,active:studyScreen,day:d=>S.days[d],credit:creditCourse,save:saveNow,merge:mergeCourseTime}
+  courseClock=EMB&&PARENT.LXStudy?.connect(adapter)
+  if(courseClock)return
+  const local=StudyActivity.create({day:t=>dayKey(new Date(t)),visible:()=>!EMB||(!PARENT.document.hidden&&!window.frameElement?.parentElement?.hidden),
+    credit:(d,k,ms)=>creditCourse(d,ms),write:saveNow})
+  local.watch()
+  courseClock={sync:()=>local.select(studyScreen()?'grammar':''),flush:local.flush}
+}
+function flushAct(){courseClock?.flush()}
 function flushCourse(){flushAct();if(saveT)saveNow()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushCourse()});
 addEventListener('pagehide',flushCourse);
-const fmtTime=sec=>{const m=Math.round((sec||0)/60);return m<60?m+' мин':Math.floor(m/60)+' ч '+(m%60)+' мин'};
+const fmtTime=sec=>StudyActivity.time((sec||0)*1000);
 const stepsDone=u=>Math.min(S.steps[u.id]||0,u.steps.length);
 const unitDone=u=>stepsDone(u)>=u.core;
 const unitFull=u=>stepsDone(u)>=u.steps.length;
@@ -493,10 +527,53 @@ function check(user,answers,strict,exactSpelling){
 
 /* ================= speech ================= */
 const CAN_SPEAK=!!MH||('speechSynthesis' in window);
+const speechPrefs=()=>PARENT?.LXStudio?.settings?.()||LS.get('lx-studio',{})||{};
+const spokenParts=text=>splitSentences(String(text||'')).map(s=>s.trim()).filter(s=>/[A-Za-z0-9]/.test(s));
+let grammarSpeech=0,grammarWait=null,grammarPlaying=false;
+function stopGrammarSpeech(){
+  grammarSpeech++;
+  clearTimeout(grammarWait);grammarWait=null;
+  if(!grammarPlaying)return;
+  grammarPlaying=false;
+  if(MH)post('stop');else try{speechSynthesis.cancel()}catch{}
+}
 function speak(text){
-  if(!text)return;
-  if(MH){post('speak',{...parent.LXStudio?.settings(),text,rate:LS.get('lx-rate',0.9)||0.9,voice:LS.get('lx-voice',null)||undefined});return}
-  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.9;speechSynthesis.speak(u)}catch(e){}
+  const parts=spokenParts(text);
+  if(!parts.length||!CAN_SPEAK||REC.on)return;
+  stopGrammarSpeech();
+  const token=grammarSpeech,prefs=speechPrefs(),gap=configuredPhraseGap(prefs.gap);
+  const rate=LS.get('lx-rate',0.9)||0.9,voice=LS.get('lx-voice',null)||undefined;
+  grammarPlaying=true;
+  if(MH){
+    const options={...prefs,gap,rate,voice,repeat:false};
+    if(parts.length===1)post('speak',{...options,text:parts[0]});
+    else post('speakQueue',{...options,title:'Грамматика',items:parts.map((text,i)=>({i,text}))});
+    return
+  }
+  function play(i){
+    if(token!==grammarSpeech)return;
+    const u=new SpeechSynthesisUtterance(parts[i]);u.lang='en-US';u.rate=rate;
+    const selected=voice&&speechSynthesis.getVoices?.().find(v=>v.voiceURI===voice);
+    if(selected)u.voice=selected;
+    u.onend=()=>{
+      if(token!==grammarSpeech)return;
+      u.onend=null;
+      if(i+1>=parts.length){grammarPlaying=false;return}
+      if(gap===0)play(i+1);
+      else grammarWait=setTimeout(()=>play(i+1),gap*1000);
+    };
+    u.onerror=()=>{if(token===grammarSpeech)grammarPlaying=false};
+    try{speechSynthesis.speak(u)}catch{grammarPlaying=false}
+  }
+  if(window.SpeechSynthesisUtterance)play(0);
+}
+function answerText(it){
+  return (it.t==='mc'||it.t==='gap')&&it.q.includes('___')?it.q.replace('___',it.ans[0]===NOART?'':it.ans[0]).replace(/\s*\([^)]*\)\s*$/,'').replace(/\s+/g,' '):it.ans[0]
+}
+function spokenAnswer(it){
+  if(!S.sound||!CAN_SPEAK||['dict','text','errs'].includes(it.t)||it.q===undefined)return '';
+  const plain=answerText(it);
+  return plain&&!/→/.test(plain)?plain.replace(/["“”]/g,''):''
 }
 document.addEventListener('click',e=>{const t=e.target.closest('.en');if(t)speak(t.textContent)});
 
@@ -691,6 +768,7 @@ const RECWHY={speech_denied:'Распознавание речи выключе�
 const recWhy=r=>RECWHY[r]||'Текст распознать не получилось. Прослушай запись и попробуй ещё раз, чуть громче и ближе к телефону.';
 const REC={on:false,t0:0,mr:null,chunks:[],audio:null,
   async start(){
+    stopGrammarSpeech();
     if(MH)await nativeCall('recStart',{},60000);
     else if(navigator.mediaDevices&&window.MediaRecorder){const st=await navigator.mediaDevices.getUserMedia({audio:true});this.chunks=[];this.mr=new MediaRecorder(st);this.mr.ondataavailable=e=>this.chunks.push(e.data);this.mr.start()}
     else throw new Error('no-mic');
@@ -850,6 +928,9 @@ function go(name,arg){view={name,arg};session=null;render();scrollTo(0,0)}
 document.querySelector('nav.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
 
 function render(){
+  stopGrammarSpeech();
+  PARENT?.LXStudio?.prepareGrammar?.([]);
+  courseClock?.sync()
   document.body.classList.toggle('in-session',!!session);
   if(session){
     $('header.top').hidden=true;$('#courseBar').hidden=true;
@@ -1013,7 +1094,7 @@ function renderReview(due){
 function renderStats(){
   $('#title').textContent='Статистика';
   flushAct();
-  let n=0,ok=0,sec=0,act=0;Object.values(S.days).forEach(d=>{n+=d.n||0;ok+=d.ok||0;sec+=d.sec||0;act+=Math.max(d.act||0,d.sec||0)});
+  let n=0,ok=0,sec=0,act=0;Object.values(S.days).forEach(d=>{n+=d.n||0;ok+=d.ok||0;sec+=d.sec||0;act+=d.act??d.sec??0});
   const seen=Object.keys(S.items).filter(id=>ITEMS.has(id)),mast=seen.filter(id=>S.items[id].b>=MASTER).length;
   const day=S.days[dayKey()]||{n:0},st=streak();
   let h=`<div class="grid2">
@@ -1022,10 +1103,10 @@ function renderStats(){
     <div class="stat"><div class="v">${day.n} / ${S.goal}</div><div class="l">ответов сегодня</div></div>
     <div class="stat"><div class="v">${n?Math.round(100*ok/n)+'%':'—'}</div><div class="l">верных с первой попытки</div></div>
     <div class="stat"><div class="v">${mast} / ${NPRACT}</div><div class="l">заданий освоено</div></div>
-    <div class="stat"><div class="v">${fmtTime(Math.max(day.act||0,day.sec||0))}</div><div class="l">в грамматике сегодня</div></div>
+    <div class="stat"><div class="v">${fmtTime(day.act??day.sec)}</div><div class="l">в грамматике сегодня</div></div>
     <div class="stat"><div class="v">${fmtTime(act)}</div><div class="l">в грамматике всего</div></div>
     <div class="stat"><div class="v">${fmtTime(sec)}</div><div class="l">из них над заданиями</div></div></div>
-    <div class="small muted">Время идёт, пока ты читаешь теорию, делаешь задания или пишешь текст. Через минуту без касаний счёт останавливается; свёрнутое приложение и другие вкладки Лексики не считаются.</div>`;
+    <div class="small muted">Время идёт, пока ты читаешь теорию, делаешь задания или пишешь текст. Таймер останавливается через минуту без действий или сразу при переключении в другое окно. Меню и статистика не входят во время занятия.</div>`;
   const ds=[];for(let i=13;i>=0;i--){const k=addDays(-i);ds.push({k,n:(S.days[k]||{}).n||0})}
   const mx=Math.max(1,...ds.map(d=>d.n));
   h+=`<div class="panel"><h2>Ответы за 14 дней</h2><div class="days">${ds.map(d=>`<i class="${d.n?'':'zero'}" style="height:${d.n?Math.max(6,Math.round(100*d.n/mx)):2}%" title="${d.k}: ${d.n}"></i>`).join('')}</div>
@@ -1089,14 +1170,28 @@ function renderSettings(){
     <div class="field"><span>Язык теории и пояснений</span><span class="seg"><button data-l="ru" aria-pressed="${S.lang==='ru'}">Русский</button><button data-l="en" aria-pressed="${S.lang==='en'}">English</button></span></div>
     <div class="field"><span>Оформление</span><span class="seg">${[['auto','Как в системе'],['light','Светлое'],['dark','Тёмное']].map(([k,t])=>`<button data-th="${k}" aria-pressed="${LS.get('lx-theme','auto')===k}">${t}</button>`).join('')}</span></div>
     <div class="field"><span>Цель на день, ответов</span><select id="goal">${[10,20,30,50].map(g=>`<option ${g===S.goal?'selected':''}>${g}</option>`).join('')}</select></div>
-    <div class="field"><span>Озвучивать правильный ответ</span><span class="seg"><button data-s="1" aria-pressed="${!!S.sound}">Да</button><button data-s="0" aria-pressed="${!S.sound}">Нет</button></span></div></div>
+    <div class="field"><span>Озвучивать правильный ответ</span><span class="seg"><button data-s="1" aria-pressed="${!!S.sound}">Да</button><button data-s="0" aria-pressed="${!S.sound}">Нет</button></span></div>
+    <div><div class="field"><label for="grammarGap">Пауза между фразами</label><output id="grammarGapValue" for="grammarGap"></output></div>
+    <input type="range" style="width:100%" id="grammarGap" min="0" max="5" step="0.05" aria-describedby="grammarGapHelp">
+    <div class="small muted" id="grammarGapHelp">Общая настройка для грамматики и чтения. От 0 до 5 секунд.</div></div></div>
     <div class="panel"><h2>Проверка ответов</h2><div class="small muted">Обычно регистр и пунктуация не влияют на оценку. В темах о пунктуации и границах предложений смотри подсказку над полем ответа. Сокращения равны полной форме: don't = do not, I'm = I am. Одна опечатка в длинном слове прощается с пометкой, но не там, где одна буква и есть грамматика: play / plays, окончания -s, -ed, -ing.</div></div>
     <div class="panel"><h2>Сброс</h2><div class="small muted">Удаляет прогресс и статистику грамматики. Тексты свободного письма, а также слова и тексты Лексики остаются.</div><button class="btn danger" id="reset">Сбросить прогресс</button></div>`;
   document.querySelectorAll('.seg [data-l]').forEach(b=>b.onclick=()=>{S.lang=b.dataset.l;save();render()});
   document.querySelectorAll('.seg [data-s]').forEach(b=>b.onclick=()=>{S.sound=b.dataset.s==='1';save();render()});
   document.querySelectorAll('.seg [data-th]').forEach(b=>b.onclick=()=>{LS.set('lx-theme',b.dataset.th);applyTheme();render()});
+  const gap=$('#grammarGap'),label=$('#grammarGapValue');
+  function drawGap(n){
+    gap.value=String(n);
+    label.textContent=n?n.toLocaleString('ru-RU')+' с':'Без паузы';
+    gap.setAttribute('aria-valuetext',label.textContent)
+  }
+  drawGap(configuredPhraseGap(speechPrefs().gap));
+  gap.oninput=()=>{
+    const n=configuredPhraseGap(gap.value);
+    LS.set('lx-studio',{...LS.get('lx-studio',{}),gap:n});drawGap(n)
+  };
   $('#goal').onchange=e=>{S.goal=+e.target.value;save()};
-  $('#reset').onclick=e=>{const b=e.currentTarget;if(b.dataset.arm){pendAct=0;S.items={};S.steps={};S.days={};S.log=[];S.tests={};delete S.clinic;delete S.curs;delete S.clinicRun;delete S.spokenLog;saveNow();go('course')}else{b.dataset.arm=1;b.textContent='Нажми ещё раз, чтобы удалить всё'}};
+  $('#reset').onclick=e=>{const b=e.currentTarget;if(b.dataset.arm){S.items={};S.steps={};S.days={};S.log=[];S.tests={};delete S.clinic;delete S.curs;delete S.clinicRun;delete S.spokenLog;saveNow();go('course')}else{b.dataset.arm=1;b.textContent='Нажми ещё раз, чтобы удалить всё'}};
 }
 
 /* ================= sessions ================= */
@@ -1115,7 +1210,7 @@ function keepCur(i){
     if(s.kind==='step')finishStep(s);
     else delete S.clinicRun;
   }else{
-    const checkpoint={unit:s.unit,step:s.step,q:s.q.slice(),i,total:s.total,right:s.right,wrong:s.wrong,typos:s.typos,tried:[...s.tried],again:s.again,shownIds:s.shownIds,lastKey:s.lastKey};
+    const checkpoint={unit:s.unit,step:s.step,q:s.q.slice(),i,total:s.total,right:s.right,wrong:s.wrong,typos:s.typos,tried:[...s.tried],again:s.again,shownIds:s.shownIds,lastKey:s.lastKey,activeMs:s.activeMs};
     if(s.kind==='step')(S.curs=S.curs||{})[s.unit]=checkpoint;
     else S.clinicRun=checkpoint;
   }
@@ -1132,8 +1227,8 @@ function startSession(o){
   const playable=id=>ITEMS.has(id)&&(CAN_SPEAK||ITEMS.get(id).t!=='dict');
   let q=o.q.filter(playable);
   if(!q.length)return;
-  q=freshQueue(q,o);session=Object.assign({i:0,q,total:q.length,right:0,wrong:0,typos:0,tried:new Set(),again:{},state:null,t0:Date.now()},o,{q});
-  const r=o.resume;if(r){delete session.resume;Object.assign(session,{i:o.q.slice(0,r.i).filter(playable).length,total:o.q.slice(0,r.total||o.q.length).filter(playable).length||q.length,right:r.right||0,wrong:r.wrong||0,typos:r.typos||0,tried:new Set(r.tried||[]),again:r.again||{},shownIds:r.shownIds||[],lastKey:r.lastKey})}
+  q=freshQueue(q,o);session=Object.assign({i:0,q,total:q.length,right:0,wrong:0,typos:0,tried:new Set(),again:{},state:null,activeMs:0},o,{q});
+  const r=o.resume;if(r){delete session.resume;Object.assign(session,{i:o.q.slice(0,r.i).filter(playable).length,total:o.q.slice(0,r.total||o.q.length).filter(playable).length||q.length,right:r.right||0,wrong:r.wrong||0,typos:r.typos||0,tried:new Set(r.tried||[]),again:r.again||{},shownIds:r.shownIds||[],lastKey:r.lastKey,activeMs:Number.isFinite(r.activeMs)?r.activeMs:0})}
   render();scrollTo(0,0);
 }
 /* ---- tests: questions from the finished topics, no hints, no explanations until the end.
@@ -1153,7 +1248,7 @@ function testAnswer(it,r,given){
   s.res.push({id:it.id,g:given,ok,cause:s.state.cause});ok?s.right++:s.wrong++;
   const rec=S.items[it.id]||(S.items[it.id]={b:1,d:addDays(1),r:0,w:0});
   if(ok)rec.r++;else{rec.w++;rec.b=0;rec.d=addDays(1);S.log.push({id:it.id,g:String(given||'').slice(0,120),at:t});if(S.log.length>150)S.log=S.log.slice(-150)}
-  const d=dayRec();d.n++;if(ok)d.ok++;d.sec+=Math.min(90,Math.round((Date.now()-s.state.shown)/1000));save();
+  const d=dayRec();d.n++;if(ok)d.ok++;save();
 }
 function renderTestResult(){
   const s=session,n=s.res.length,pct=n?Math.round(100*s.right/n):0,prev=S.tests[s.key]||{};
@@ -1215,7 +1310,7 @@ function renderSession(){
   /* In review the schedule follows the rule, not the sentence: when the topic has other exercises of the same
      kind on the same rule, one of them is shown, so the answer cannot be recalled from the wording alone. */
   const base=ITEMS.get(s.q[s.i]),it=variantFor(base,s),mode=recallMode(it,base,s);
-  s.state={it,base,mode,shown:Date.now(),pick:null,tiles:null,line:[],done:false};
+  s.state={it,base,mode,pick:null,tiles:null,line:[],done:false};
   let h=`<div class="sess-top"><button class="icon-btn" id="quit" aria-label="Закрыть">${CLOSE}</button><div class="bar"><i style="width:${Math.round(100*Math.min(s.i,s.total)/s.total)}%"></i></div><span class="small muted">${s.i<s.total?(s.i+1)+' / '+s.total:'ошибки: ещё '+(s.q.length-s.i)}</span></div>
     <div class="task">${mode==='mc'&&it.o.includes(NOART)?'Выбери вариант («—» значит ничего не нужно)':TASK[mode]}${s.kind==='test'?(mode==='gap'?' · '+esc(UNIT(it.u).en):''):s.kind!=='step'||it.u!==s.unit?' · '+esc(UNIT(it.u).en):''}</div>`;
   if(it.u==='sentb'&&['rw','fix','tr'].includes(mode))h+='<div class="small muted">Учитываются запятые и границы предложений.</div>';
@@ -1251,11 +1346,16 @@ function renderSession(){
   }
   const inp=$('#ans');
   if(inp){inp.oninput=()=>{cb.disabled=!inp.value.trim()};inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!s.state.done&&inp.value.trim())submit()}};if(!('ontouchstart' in window))inp.focus()}
-  if(mode==='dict'){$('#say').onclick=()=>speak(it.ans[0]);setTimeout(()=>speak(it.ans[0]),350)}
+  if(mode==='dict'){$('#say').onclick=()=>speak(it.ans[0]);speak(it.ans[0])}
+  else if(MH&&s.kind!=='test'&&speechPrefs().tts==='Kokoro'){
+    const answer=spokenAnswer(it);
+    if(answer)PARENT?.LXStudio?.prepareGrammar?.(spokenParts(answer))
+  }
 }
 
 function submit(){
   const s=session,st=s.state,it=st.it;if(st.done)return;
+  courseClock.sync()
   let r,given='';
   if(st.mode==='mc'){given=it.o[st.pick];r={res:st.pick===it.c?'ok':'bad'}}
   else if(st.mode==='build'){given=st.line.map(i=>st.tiles[i]).join(' ');r=check(given,it.ans,true,it.u==='bram')}
@@ -1283,7 +1383,7 @@ function grade(it,ok,typo,given,shown){
     /* the rule was just shown to be known: its other items due today move to their own next date (they are other sentences on the same rule) */
     if(wasDue&&!s.state.helped&&s.kind==='review'&&!clinicRanks(skillKey(it)).length){const k=it.u+'|'+it.rule;for(const [id,o] of Object.entries(S.items)){if(id===it.id||o.d>t||!ITEMS.has(id)||s.q.includes(id))continue;const x=ITEMS.get(id);if(x.u+'|'+x.rule===k)o.d=addDays(IV[Math.max(1,o.b||0)])}}}
   else{rec.w++;rec.b=0;rec.d=addDays(1);S.log.push({id:(shown||it).id,g:String(given||'').slice(0,120),at:t});if(S.log.length>150)S.log=S.log.slice(-150)}
-  const d=dayRec();d.n++;if(ok)d.ok++;d.sec+=Math.min(90,Math.round((Date.now()-s.state.shown)/1000));
+  const d=dayRec();d.n++;if(ok)d.ok++;
   if(d.n===S.goal)tip('Дневная цель выполнена: '+S.goal+' ответов.',4000);
   s.state.rec={first:true};save();
 }
@@ -1305,7 +1405,7 @@ function showFeedback(){
   if(st.mode==='mc')document.querySelectorAll('.opt').forEach(b=>{const i=+b.dataset.i;if(i===it.c)b.classList.add('right');else if(i===st.pick)b.classList.add('wrong')});
   if(st.mode==='mc')showChoiceLabels();const rule=u.rules[it.rule],why=rule?(rule[S.lang]||rule.ru):'';
   const full=it.t==='errs'?it.sents.filter(x=>x[1]).map(x=>`<div><span class="wrongtxt">${esc(x[0])}</span><br>→ ${twrap(x[1])}</div>`).join(''):it.t==='text'?(r.res==='bad'?`Правильно: ${it.parts.map(x=>esc(x[0])).join(', ')}`:''):(it.t==='mc'||it.t==='gap')&&it.q.includes('___')?fillBlank(it.q,it.ans[0]):twrap(it.ans[0]);
-  const plain=(it.t==='mc'||it.t==='gap')&&it.q.includes('___')?it.q.replace('___',it.ans[0]===NOART?'':it.ans[0]).replace(/\s*\([^)]*\)\s*$/,'').replace(/\s+/g,' '):it.ans[0];
+  const plain=answerText(it);
   const f=$('#foot');f.className='foot '+r.res;
   let h=`<div class="wrap"><div class="verdict">${r.res==='ok'?'Верно':r.res==='typo'?'Верно, но есть помарка':'Неверно'}</div>`;
   if(st.helped&&r.res==='ok')h+='<div class="small">С подсказкой · интервал не увеличен</div>';if(r.res==='typo')h+=`<div class="small">Ты написал <b>${esc(r.got)}</b>, правильно — <b>${esc(r.want)}</b>.</div>`;
@@ -1332,7 +1432,8 @@ ${ask}`);
       box.innerHTML=`<div class="fb">${q?`<b>${esc(q)}</b>\n`:''}${esc(a)}</div>`+box.innerHTML;$('#askQ').value=''}
     catch(e){box.insertAdjacentHTML('afterbegin',`<div class="small">${esc(claudeErr(e))}</div>`)}
     b.disabled=false;b.textContent='Спросить ещё'});
-  if(S.sound&&CAN_SPEAK&&it.t!=='dict'&&it.t!=='text'&&it.t!=='errs'&&it.q!==undefined&&plain&&!/→/.test(plain))speak(plain.replace(/["“”]/g,''));
+  const answer=spokenAnswer(it);
+  if(answer)speak(answer);
 }
 /* the learner says their own translation was also correct: undo the miss */
 function override(){undoClinic(session.state);
@@ -1347,7 +1448,7 @@ function override(){undoClinic(session.state);
 function next(){const st=session.state;if(!st||st.left)return;st.left=true;session.i++;render();scrollTo(0,0)}
 
 function renderSummary(){
-  const s=session,n=s.right+s.wrong,mins=Math.max(1,Math.round((Date.now()-s.t0)/60000));
+  const s=session,n=s.right+s.wrong,elapsed=StudyActivity.time(s.activeMs);
   let extra='';
   if(s.kind==='step'){
     if(s.passed===undefined){finishStep(s);saveNow()}
@@ -1358,10 +1459,10 @@ function renderSummary(){
   }else if(saveT)saveNow();
   $('#view').innerHTML=`<div class="panel" style="text-align:center;padding:26px 16px"><div class="task">Готово</div>
     <div style="font-size:44px;font-weight:800;letter-spacing:-.02em">${n?Math.round(100*s.right/n):0}%</div>
-    <div class="muted">верно с первой попытки: ${s.right} из ${n}${s.typos?' · помарок: '+s.typos:''} · ${mins} мин</div>${extra}
+    <div class="muted">верно с первой попытки: ${s.right} из ${n}${s.typos?' · помарок: '+s.typos:''} · ${elapsed}</div>${extra}
     <div class="small muted">${s.wrong?'Задания с ошибками вернутся в повторении уже завтра.':'Эти задания вернутся в повторении через день, потом через три, через неделю.'}</div></div>
     <button class="btn primary big" id="doneBtn">Продолжить</button>`;
   clinicTransfer(s);$('#doneBtn').onclick=()=>{const k=s.kind,u=s.unit;session=null;k==='step'?go('unit',u):go('review')};
 }
 
-</script><script src="course-data.js"></script><script src="course-engine.js"></script><script src="coach.js"></script><script src="writing.js"></script><script src="speaking.js"></script><script src="clinic.js"></script><script src="course-ui.js"></script><script>render()</script></body></html>
+</script><script src="course-data.js"></script><script src="course-engine.js"></script><script src="coach.js"></script><script src="writing.js"></script><script src="speaking.js"></script><script src="clinic.js"></script><script src="course-ui.js"></script><script>initCourseClock();render()</script></body></html>

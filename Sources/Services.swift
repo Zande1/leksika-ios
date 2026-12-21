@@ -41,6 +41,10 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     private let defaults = UserDefaults.standard
     private let queue = DispatchQueue(label:"local.kokoro",qos:.userInitiated)
     private var player: AVAudioPlayer?
+    private var kokoro: KokoroPlayback?
+    // A quick answer can arrive while the local grammar preview is rendering.
+    // Both clients await the same clip instead of synthesizing it twice.
+    private var rendering: [URL: Task<Data, Error>] = [:]
     private var job: Task<Void,Never>?
     private var generation = 0
     private var cache: URL { FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("Lessons-v1") }
@@ -110,12 +114,21 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         switch name {
         case "Kokoro":
             guard let path = Bundle.main.path(forResource:"Kokoro",ofType:nil),let sid = Int32(v),(0...10).contains(sid) else { throw ServiceError("Модель или голос Kokoro недоступны") }
-            d = try await withCheckedThrowingContinuation { cont in
-                queue.async {
-                    guard let wav = LXGenerate(path,text,sid) else { cont.resume(throwing:ServiceError("Ошибка Kokoro")); return }
-                    cont.resume(returning:wav)
+            if let pending = rendering[url] { return try await pending.value }
+            let work = queue
+            let task = Task<Data, Error> {
+                try await withCheckedThrowingContinuation { cont in
+                    work.async {
+                        guard let wav = LXGenerate(path,text,sid) else {
+                            cont.resume(throwing:ServiceError("Ошибка Kokoro")); return
+                        }
+                        cont.resume(returning:wav)
+                    }
                 }
             }
+            rendering[url] = task
+            defer { rendering[url] = nil }
+            d = try await task.value
         case "OpenAI":
             d = try await post(name,"https://api.openai.com/v1/audio/speech",["model":"gpt-4o-mini-tts","voice":v,"input":text,"instructions":style,"response_format":"mp3"],s,cost)
         case "ElevenLabs":
@@ -128,41 +141,102 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             d = mp3
         default: throw ServiceError("Выбери голос")
         }
-        _ = try AVAudioPlayer(data:d)
+        if name != "Kokoro" { _ = try AVAudioPlayer(data:d) }
         store(d,url)
         return d
     }
-    func stop() { generation += 1; job?.cancel(); job = nil; player?.stop(); player = nil }
-    func play(_ items:[(Int,String)],_ s:Dict,onStart:@escaping(Int)->Void,done:@escaping(Int,Error?)->Void) {
+    func stop() {
+        generation += 1
+        job?.cancel(); job = nil
+        kokoro?.stop(); kokoro = nil
+        player?.stop(); player = nil
+    }
+
+    private func localClip(_ bytes: Data, timing: SpeechTiming, last: Bool) async throws -> KokoroClip {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async {
+                continuation.resume(with: Result { try KokoroClip(wave: bytes, timing: timing, last: last) })
+            }
+        }
+    }
+
+    func play(_ items: [(Int, String)], _ s: Dict, onStart: @escaping (Int) -> Void,
+              done: @escaping (Int, Error?) -> Void) {
         stop()
-        let token = generation
+        let token = generation, timing = SpeechTiming(s)
+        let local = s["tts"] as? String == "Kokoro"
         job = Task {
             var index = 0
+            var stream: KokoroPlayback?
+            defer {
+                stream?.stop()
+                if token == generation { kokoro = nil; player = nil; job = nil }
+            }
             do {
+                var readyAt: ContinuousClock.Instant?
+                var preparationError: Error?
                 for (i,pair) in items.enumerated() {
                     index = i
                     try Task.checkCancellation()
-                    let alt = (s["second"] as? String ?? "") != "" && pair.1.trimmingCharacters(in:.whitespaces).first.map { "“\"—".contains($0) } == true
-                    let bytes = try await audio(pair.1,s,alternate:alt)
+                    let last = i == items.count - 1
+                    let alternate = (s["second"] as? String ?? "") != "" &&
+                        pair.1.trimmingCharacters(in: .whitespaces).first.map { "“\"—".contains($0) } == true
+                    if local {
+                        try await stream?.waitForRoom()
+                        let clip: KokoroClip
+                        do {
+                            let bytes = try await audio(pair.1, s, alternate: alternate)
+                            try Task.checkCancellation()
+                            clip = try await localClip(bytes, timing: timing, last: last)
+                        } catch {
+                            try Task.checkCancellation()
+                            // Play what is already prepared before switching to the fallback voice.
+                            preparationError = error
+                            break
+                        }
+                        try Task.checkCancellation()
+                        if stream == nil {
+                            let sink = try KokoroEngine(sampleRate: clip.sampleRate, rate: timing.rate)
+                            stream = KokoroPlayback(output: sink, rate: timing.rate, onStart: onStart)
+                            kokoro = stream
+                        }
+                        try stream?.append(clip, sentence: pair.0)
+                        continue
+                    }
+
+                    // Do not request extra paid speech. Preparation time overlaps
+                    // the chosen pause, and single utterances have no trailing wait.
+                    let bytes = try await audio(pair.1, s, alternate: alternate)
                     try Task.checkCancellation()
-                    let p = try AVAudioPlayer(data:bytes)
+                    let p = try AVAudioPlayer(data: bytes)
                     player = p
                     p.enableRate = true
-                    p.rate = Float(max(0.5,min(2,s["rate"] as? Double ?? 1)))
-                    try AVAudioSession.sharedInstance().setCategory(.playback,mode:.spokenAudio)
-                    try AVAudioSession.sharedInstance().setActive(true)
-                    for _ in 0..<(s["repeat"] as? Bool == true ? 2 : 1) {
+                    p.rate = Float(timing.rate)
+                    if i == 0 {
+                        try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+                        try AVAudioSession.sharedInstance().setActive(true)
+                    }
+                    p.prepareToPlay()
+                    for pass in 0..<timing.passes {
+                        if let deadline = readyAt { try await Task.sleep(until: deadline, clock: .continuous) }
                         try Task.checkCancellation()
                         onStart(pair.0)
                         p.currentTime = 0
                         guard p.play() else { throw ServiceError("Не удалось воспроизвести звук") }
-                        while p.isPlaying { try await Task.sleep(nanoseconds:50_000_000) }
-                        let delay = max(s["repeat"] as? Bool == true ? p.duration : 0,s["gap"] as? Double ?? 0)
-                        try await Task.sleep(nanoseconds:UInt64(min(60,max(0,delay))*1e9))
+                        while p.isPlaying { try await Task.sleep(for: .milliseconds(20)) }
+                        let pause = timing.pause(afterPass: pass, lastSentence: last)
+                        readyAt = pause > 0 ? ContinuousClock.now.advanced(by: .seconds(pause)) : nil
                     }
                 }
-                if token == generation { done(items.count,nil) }
-            } catch { if token == generation { done(index,error) } }
+                try await stream?.drain()
+                if let failure = preparationError { throw failure }
+                if token == generation { done(items.count, nil) }
+            } catch {
+                if token == generation {
+                    stream?.stop()
+                    done(stream?.completed ?? index, error)
+                }
+            }
         }
     }
 }

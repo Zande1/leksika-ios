@@ -422,25 +422,25 @@ const SECTIONS=[
  fw:{ru:"Напиши 5 предложений о том, чего не делаешь ты и чего не делает кто-то из твоих знакомых.",en:"Write 5 sentences about things you don't do and things someone you know doesn't do."}},
 
 {id:'ps3',ru:"Настоящее простое: вопрос",en:"Present Simple: Do you…? Does he…?",
- th:{ru:`<p>Вопрос в Present Simple начинается с <b>do / does</b>.</p>
+ th:{ru:`<p>В вопросах с обычным глаголом в Present Simple часто нужны <b>do / does</b>.</p>
 <table><tr><th>do</th><th>I / you / we / they</th><td><span class="en">Do you work?</span></td></tr>
 <tr><th>does</th><th>he / she / it</th><td><span class="en">Does she work?</span></td></tr></table>
 <p>После does глагол без -s: <span class="bad">Does she works?</span></p>
-<p>Порядок слов всегда один: <b>(вопросительное слово) + do / does + подлежащее + глагол</b>.</p>
+<p>Если спрашиваешь об объекте или обстоятельстве, используй схему <b>(вопросительное слово) + do / does + подлежащее + глагол</b>.</p><p>Если <b>who</b> само выполняет действие, вспомогательный do обычно не нужен. <span class="en">Who calls you?</span> — Кто звонит тебе? <span class="en">Who do you call?</span> — Кому звонишь ты? С be меняется порядок слов. <span class="en">Are you ready?</span></p>
 <ul><li><span class="en">Where do you live?</span></li><li><span class="en">What time does the film start?</span></li><li><span class="en">How often do they play?</span></li><li><span class="en">How much does it cost?</span> — Сколько это стоит?</li></ul>
 <p>По-русски можно спросить «Где ты живёшь?» без вспомогательного слова, по-английски нельзя: <span class="bad">Where you live?</span></p>
 <p>Краткий ответ: <span class="en">Yes, I do.</span> <span class="en">No, she doesn't.</span></p>`,
- en:`<p>A Present Simple question starts with <b>do / does</b>.</p>
+ en:`<p>Most present simple questions with a main verb use <b>do / does</b>.</p>
 <table><tr><th>do</th><th>I / you / we / they</th><td><span class="en">Do you work?</span></td></tr>
 <tr><th>does</th><th>he / she / it</th><td><span class="en">Does she work?</span></td></tr></table>
 <p>No -s after does: <span class="bad">Does she works?</span></p>
-<p>Word order: <b>(question word) + do / does + subject + verb</b>.</p>
+<p>To ask about the object, place or time, use <b>(question word) + do / does + subject + verb</b>.</p><p>When who is the subject, leave out do in a neutral question. Compare <span class="en">Who calls you?</span> and <span class="en">Who do you call?</span> With be, move the verb before the subject. <span class="en">Are you ready?</span></p>
 <ul><li><span class="en">Where do you live?</span></li><li><span class="en">What time does the film start?</span></li><li><span class="en">How often do they play?</span></li><li><span class="en">How much does it cost?</span></li></ul>
 <p>You cannot leave out do: <span class="bad">Where you live?</span></p>
 <p>Short answers: <span class="en">Yes, I do.</span> <span class="en">No, she doesn't.</span></p>`},
  rules:{a:{ru:'Do → I / you / we / they. Does → he / she / it.',en:'Do → I / you / we / they. Does → he / she / it.'},
   b:{ru:'После does глагол без -s: Does she work?',en:'No -s after does: Does she work?'},
-  c:{ru:'Вопросительное слово + do / does + подлежащее + глагол.',en:'Question word + do / does + subject + verb.'},
+  c:{ru:'Когда подлежащее уже названо, ставь do / does перед ним. Сравни Who do you call? и Who calls you?',en:'Put do / does before the subject in an object question. Compare Who do you call? and Who calls you?'},
   d:{ru:'Краткий ответ повторяет do / does: Yes, I do. / No, she doesn\'t.',en:'A short answer repeats do / does: Yes, I do. / No, she doesn\'t.'}},
  say:[['What time do you get up, and do you have breakfast at home?','Во сколько вы встаёте и завтракаете ли вы дома?'],['Does anyone in your family cook well? What does he or she cook?','Кто-нибудь в вашей семье хорошо готовит? Что он или она готовит?'],['How do you get to work or study, and how long does it take?','Как вы добираетесь до работы или учёбы и сколько это занимает?']],
  items:[
@@ -1696,25 +1696,25 @@ const SECTIONS=[
 {id:'pastcs',ru:"Прошедшее длительное или простое",en:"Past Continuous or Past Simple?",
  th:{ru:`<p>Два прошедших времени часто стоят рядом в одном предложении.</p>
 <table><tr><th>Past Continuous</th><th>Past Simple</th></tr>
-<tr><td>фон, длительный процесс</td><td>короткое событие, законченный факт</td></tr>
+<tr><td>фон, процесс в тот момент</td><td>событие как единый факт</td></tr>
 <tr><td><span class="en">I was cooking</span></td><td><span class="en">when the phone rang.</span></td></tr>
 <tr><td><span class="en">It was raining</span></td><td><span class="en">when I woke up.</span></td></tr></table>
-<p>Длинное действие шло, короткое его прервало или случилось на его фоне. После <b>while</b> обычно Continuous, после <b>when</b> — Simple:</p>
+<p>Выбирай точку зрения. Что уже происходило в тот момент? Что случилось на этом фоне? Длительность сама по себе время не определяет. <span class="en">I worked there for ten years.</span> Десять лет показаны как завершённый период.</p><p>И с when, и с while можно описать процесс. <span class="en">When I was driving home, my phone rang.</span></p>
 <ul><li><span class="en">While I was walking home, I met Tom.</span></li><li><span class="en">I was walking home when I met Tom.</span></li></ul>
 <p>Действия одно за другим — все в Past Simple: <span class="en">He came home, had dinner and went to bed.</span></p>
-<p>Глаголы состояния и в прошедшем не ставятся в Continuous: <span class="en">I knew the answer.</span> <span class="bad">I was knowing</span></p>`,
+<p>В значении состояния обычно выбираем простую форму и в прошедшем времени: <span class="en">I knew the answer.</span> <span class="bad">I was knowing</span></p>`,
  en:`<p>The two past tenses often appear together in one sentence.</p>
 <table><tr><th>Past Continuous</th><th>Past Simple</th></tr>
-<tr><td>background, a longer action in progress</td><td>a short event, a finished fact</td></tr>
+<tr><td>background, an action in progress</td><td>an event seen as a whole</td></tr>
 <tr><td><span class="en">I was cooking</span></td><td><span class="en">when the phone rang.</span></td></tr>
 <tr><td><span class="en">It was raining</span></td><td><span class="en">when I woke up.</span></td></tr></table>
-<p>The long action was going on; the short one interrupted it. After <b>while</b> we usually use the Continuous, after <b>when</b> the Simple:</p>
+<p>Which action was already in progress? What happened during it? Even ten years can be one completed period. <span class="en">I worked there for ten years.</span></p><p>Both when and while can introduce an action in progress. <span class="en">When I was driving home, my phone rang.</span></p>
 <ul><li><span class="en">While I was walking home, I met Tom.</span></li><li><span class="en">I was walking home when I met Tom.</span></li></ul>
 <p>Actions one after another are all Past Simple: <span class="en">He came home, had dinner and went to bed.</span></p>
-<p>State verbs are not used in the Continuous in the past either: <span class="en">I knew the answer.</span> <span class="bad">I was knowing</span></p>`},
+<p>For states in the past we usually choose a simple form: <span class="en">I knew the answer.</span> <span class="bad">I was knowing</span></p>`},
  rules:{a:{ru:'Длительный фон → was / were doing. Короткое событие на этом фоне → Past Simple.',en:'A longer background action → was / were doing. A short event during it → Past Simple.'},
   b:{ru:'Действия одно за другим → все в Past Simple.',en:'Actions one after another → all in the Past Simple.'},
-  c:{ru:'После while обычно Continuous, после when — Simple.',en:'After while we usually use the Continuous, after when the Simple.'},
+  c:{ru:'В этом рассказе фон передаёт Continuous, событие на его фоне — Simple. Ориентируйся на смысл обеих частей.',en:'Use the continuous for the background and the simple for the event. The conjunction alone does not decide the tense.'},
   d:{ru:'know, want, like, need — состояния: только Simple (I knew, I wanted).',en:'know, want, like, need are state verbs: Simple only (I knew, I wanted).'}},
  say:[['Tell me about a time when something funny happened while you were working.','Расскажите о случае, когда что-то смешное произошло, пока вы работали.'],['What were you doing when you heard some good news?','Что вы делали, когда услышали хорошую новость?'],['Tell me about your morning today, step by step.','Расскажите о своём утре сегодня по шагам.']],
  items:[
@@ -1863,7 +1863,7 @@ const SECTIONS=[
 <table><tr><td>решение прямо сейчас</td><td><span class="en">The phone is ringing. I'll answer it.</span></td></tr>
 <tr><td>обещание, предложение помощи</td><td><span class="en">I'll help you.</span> <span class="en">I won't tell anyone.</span></td></tr>
 <tr><td>мнение о будущем</td><td><span class="en">I think it will rain tomorrow.</span></td></tr></table>
-<p>Если план решён заранее, нужен <b>going to</b>: <span class="en">We have tickets. We are going to fly on Friday.</span></p>`,
+<p>О намерении, которое уже есть, удобно сказать <b>be going to</b>. <span class="en">We’re going to visit Perth.</span> Если поездка уже организована, часто используют Present Continuous. <span class="en">We’re flying on Friday.</span> Для расписания подходит Present Simple. <span class="en">Our flight leaves at six.</span></p>`,
  en:`<p><b>will + verb</b> is a future form that is the same for every person. Short form: <b>'ll</b>; negative: <b>won't</b> (will not).</p>
 <ul><li><span class="en">I will call you.</span> (I'll call you.)</li><li><span class="en">She won't come.</span></li><li><span class="en">Will you be at home?</span></li></ul>
 <p>No to and no -s after will: <span class="bad">She will comes</span>, <span class="bad">I will to help</span></p>
@@ -1871,7 +1871,7 @@ const SECTIONS=[
 <table><tr><td>a decision made right now</td><td><span class="en">The phone is ringing. I'll answer it.</span></td></tr>
 <tr><td>a promise or an offer</td><td><span class="en">I'll help you.</span> <span class="en">I won't tell anyone.</span></td></tr>
 <tr><td>an opinion about the future</td><td><span class="en">I think it will rain tomorrow.</span></td></tr></table>
-<p>For a plan decided earlier use <b>going to</b>: <span class="en">We have tickets. We are going to fly on Friday.</span></p>`},
+<p>Use <b>be going to</b> to describe an intention. <span class="en">We’re going to visit Perth.</span> A confirmed arrangement often uses the present continuous. <span class="en">We’re flying on Friday.</span> For a timetable use the present simple. <span class="en">Our flight leaves at six.</span></p>`},
  rules:{a:{ru:'will + первая форма для всех лиц; после will нет to и нет -s.',en:'will + base form for every person; no to and no -s after will.'},
   b:{ru:"Отрицание: won't (will not). Вопрос: Will + подлежащее + глагол.",en:"Negative: won't (will not). Question: Will + subject + verb."},
   c:{ru:'Решение в момент речи, обещание, предложение помощи, I think… → will.',en:'A decision at the moment of speaking, a promise, an offer, I think… → will.'},
@@ -1938,7 +1938,7 @@ const SECTIONS=[
 ]},
 {lv:'a',ru:'Настоящее совершённое',en:'Present Perfect',units:[
 {id:'pp1',ru:"Настоящее совершённое",en:"Present Perfect: I have done",
- th:{ru:`<p><b>Present Perfect</b> связывает прошлое с настоящим: действие произошло, и нам важен результат сейчас. Когда именно — не говорится.</p>
+ th:{ru:`<p><b>Present Perfect</b> связывает прошлое с настоящим: действие произошло, и нам важен результат сейчас. Можно назвать период, который ещё продолжается. <span class="en">I’ve fixed two bikes this week.</span> Если речь об отдельном событии вчера, выбирай Past Simple.</p>
 <p>Форма: <b>have / has + третья форма глагола</b>.</p>
 <table><tr><th>I / you / we / they</th><th>he / she / it</th></tr>
 <tr><td><span class="en">I have finished.</span> (I've)</td><td><span class="en">She has finished.</span> (she's)</td></tr>
@@ -1950,7 +1950,7 @@ const SECTIONS=[
 <tr><td>break → broke → <b>broken</b></td><td>buy → bought → <b>bought</b></td><td>have → had → <b>had</b></td></tr>
 <tr><td>lose → lost → <b>lost</b></td><td>find → found → <b>found</b></td><td>read → read → <b>read</b></td></tr></table>
 <ul><li><span class="en">I have lost my keys.</span> — Я потерял ключи (и сейчас их нет).</li><li><span class="en">The taxi has arrived.</span> — Такси приехало (оно здесь).</li></ul>`,
- en:`<p><b>Present Perfect</b> links the past to the present: something happened and the result matters now. We don't say when.</p>
+ en:`<p><b>Present Perfect</b> links the past to the present: something happened and the result matters now. An unfinished period is possible. <span class="en">I’ve fixed two bikes this week.</span> Use the past simple for a completed event yesterday.</p>
 <p>Form: <b>have / has + past participle</b>.</p>
 <table><tr><th>I / you / we / they</th><th>he / she / it</th></tr>
 <tr><td><span class="en">I have finished.</span> (I've)</td><td><span class="en">She has finished.</span> (she's)</td></tr>
@@ -2027,26 +2027,26 @@ const SECTIONS=[
  fw:{ru:"Напиши 5 предложений о том, что ты уже сделал сегодня или на этой неделе и чего ещё не сделал (I have… / I haven't…).",en:"Write 5 sentences about what you have done today or this week and what you haven't done yet (I have… / I haven't…)."}},
 
 {id:'pp2',ru:"Совершённое или прошедшее простое",en:"Present Perfect or Past Simple?",
- th:{ru:`<p>Главный вопрос: названо ли законченное время?</p>
+ th:{ru:`<p>Говоришь о законченном периоде или подводишь итог к настоящему моменту? Время можно понять из разговора, даже если в предложении нет даты.</p>
 <table><tr><th>Past Simple</th><th>Present Perfect</th></tr>
-<tr><td>время названо и закончилось: yesterday, last week, in 2019, two days ago, When…?</td><td>время не названо; опыт за всю жизнь; результат сейчас</td></tr>
+<tr><td>время названо и закончилось: yesterday, last week, in 2019, two days ago, When…?</td><td>опыт к настоящему моменту, результат сейчас или открытый период, например so far this week</td></tr>
 <tr><td><span class="en">I saw him yesterday.</span></td><td><span class="en">I have seen him before.</span></td></tr>
 <tr><td><span class="en">We went to Paris in 2019.</span></td><td><span class="en">We have been to Paris twice.</span></td></tr></table>
 <p><b>ever / never</b> — опыт: <span class="en">Have you ever been to London?</span> <span class="en">I have never eaten sushi.</span></p>
 <p><b>just</b> (только что) и <b>already</b> (уже) стоят между have и глаголом: <span class="en">She has just left.</span> <span class="en">I have already eaten.</span></p>
 <p><b>yet</b> (ещё, уже) — в конце вопросов и отрицаний: <span class="en">Has the bus come yet?</span> <span class="en">I haven't finished yet.</span></p>
-<p><b>have been to</b> = побывал где-то (и вернулся): <span class="en">I have been to Italy.</span> <b>has gone to</b> = ушёл / уехал туда и сейчас там: <span class="en">"Where is Anna?" — "She has gone to work."</span> Поэтому о поездках «был там два раза» — только been: <span class="en">I have been to Paris twice</span>, не <span class="bad">I have gone to Paris twice</span>.</p>
-<p>Типичная ошибка: <span class="bad">I have seen him yesterday.</span> С yesterday возможен только Past Simple.</p>`,
- en:`<p>The key question: is a finished time given?</p>
+<p><b>have been to</b> = побывал где-то (и вернулся): <span class="en">I have been to Italy.</span> <b>has gone to</b> = ушёл или уехал и пока не вернулся: <span class="en">"Where is Anna?" — "She has gone to work."</span> Для рассказа об опыте поездок привычнее <span class="en">I’ve been to Paris twice.</span> Если важны сами поездки, можно уточнить, зачем ездил. <span class="en">I’ve gone there twice to see a client.</span></p>
+<p>Типичная ошибка: <span class="bad">I have seen him yesterday.</span> Когда yesterday указывает на завершённую встречу, скажи <span class="en">I saw him yesterday.</span> Сравни с периодом до сих пор. <span class="en">I haven’t seen him since yesterday.</span></p>`,
+ en:`<p>Is the time period over, or are you taking stock up to now? Context can establish a past time even without an explicit date.</p>
 <table><tr><th>Past Simple</th><th>Present Perfect</th></tr>
-<tr><td>a finished time is given: yesterday, last week, in 2019, two days ago, When…?</td><td>no time given; life experience; a result now</td></tr>
+<tr><td>a finished time is given: yesterday, last week, in 2019, two days ago, When…?</td><td>experience up to now, a current result or an unfinished period such as this week so far</td></tr>
 <tr><td><span class="en">I saw him yesterday.</span></td><td><span class="en">I have seen him before.</span></td></tr>
 <tr><td><span class="en">We went to Paris in 2019.</span></td><td><span class="en">We have been to Paris twice.</span></td></tr></table>
 <p><b>ever / never</b> for experience: <span class="en">Have you ever been to London?</span> <span class="en">I have never eaten sushi.</span></p>
 <p><b>just</b> and <b>already</b> go between have and the verb: <span class="en">She has just left.</span> <span class="en">I have already eaten.</span></p>
 <p><b>yet</b> goes at the end of questions and negatives: <span class="en">Has the bus come yet?</span> <span class="en">I haven't finished yet.</span></p>
-<p><b>have been to</b> = visited a place (and came back): <span class="en">I have been to Italy.</span> <b>has gone to</b> = went there and is there now: <span class="en">"Where is Anna?" — "She has gone to work."</span> For trips use been: <span class="en">I have been to Paris twice</span>, not <span class="bad">I have gone to Paris twice</span>.</p>
-<p>Common mistake: <span class="bad">I have seen him yesterday.</span> With yesterday only the Past Simple is possible.</p>`},
+<p><b>have been to</b> = visited a place (and came back): <span class="en">I have been to Italy.</span> <b>has gone to</b> = went there and has not returned yet: <span class="en">"Where is Anna?" — "She has gone to work."</span> Use <span class="en">I’ve been to Paris twice.</span> for travel experience. You can also focus on trips made for a purpose. <span class="en">I’ve gone there twice to see a client.</span></p>
+<p>Common mistake: <span class="bad">I have seen him yesterday.</span> For a completed meeting say <span class="en">I saw him yesterday.</span> Compare a period continuing up to now. <span class="en">I haven’t seen him since yesterday.</span></p>`},
  rules:{a:{ru:'Названо законченное время (yesterday, last year, ago, When…?) → Past Simple.',en:'A finished time is given (yesterday, last year, ago, When…?) → Past Simple.'},
   b:{ru:'ever / never, «сколько раз» — опыт без даты → Present Perfect.',en:'ever / never, «how many times» — experience with no date → Present Perfect.'},
   c:{ru:'just и already — между have и глаголом; yet — в конце вопроса или отрицания.',en:'just and already go between have and the verb; yet goes at the end of a question or negative.'},
@@ -4570,17 +4570,17 @@ const SECTIONS=[
 <p>По-русски после «если» и «когда» стоит будущее («если <b>будет</b> дождь»), по-английски — настоящее. Это главная ловушка:</p>
 <ul><li><span class="bad">If it will rain, …</span></li><li><span class="bad">When I will finish, …</span></li></ul>
 <p>Части можно менять местами: <span class="en">We will stay at home if it rains.</span></p>
-<p><b>if</b> — может случиться, а может нет. <b>when</b> — случится точно, вопрос только во времени.</p>`,
+<p><b>if</b> — может случиться, а может нет. <b>when</b> — говорящий ожидает событие. В косвенном вопросе will возможен. <span class="en">Do you know when the train will arrive?</span> — Ты знаешь, когда прибудет поезд?</p>`,
  en:`<p>We talk about a real possibility in the future.</p>
 <table><tr><th>the if / when part</th><th>the main part</th></tr>
 <tr><td>Present Simple</td><td>will + verb</td></tr>
 <tr><td><span class="en">If it rains,</span></td><td><span class="en">we will stay at home.</span></td></tr>
 <tr><td><span class="en">When I get home,</span></td><td><span class="en">I will call you.</span></td></tr></table>
-<p>After if and when we use the present, not will:</p>
+<p>Use the present in a future time or condition clause. Compare <span class="en">Call me when you arrive.</span> In an indirect question the pattern changes. <span class="en">Do you know when the train will arrive?</span></p>
 <ul><li><span class="bad">If it will rain, …</span></li><li><span class="bad">When I will finish, …</span></li></ul>
 <p>The two parts can change places: <span class="en">We will stay at home if it rains.</span></p>
-<p><b>if</b>: it may or may not happen. <b>when</b>: it will certainly happen.</p>`},
- rules:{a:{ru:'После if и when — настоящее время, даже если речь о будущем.',en:'After if and when use the present, even when talking about the future.'},
+<p><b>if</b>: it may or may not happen. With <b>when</b>, the speaker expects it to happen.</p>`},
+ rules:{a:{ru:'Для обычного условия или момента в будущем в придаточной части используй настоящее время.',en:'Use a present tense for an ordinary future condition or time clause.'},
   b:{ru:'В главной части — will + глагол.',en:'The main part takes will + verb.'},
   c:{ru:'if — «если» (может не случиться); when — «когда» (случится точно).',en:'if = it may not happen; when = it certainly will.'}},
  say:[['What will you do if the weather is nice this weekend?','Что ты будешь делать, если в выходные будет хорошая погода?'],['When you get home today, what will you do first?','Когда ты сегодня придёшь домой, что сделаешь первым делом?'],['If you have free time tomorrow, where will you go?','Если завтра у тебя будет свободное время, куда ты пойдёшь?']],
@@ -4647,7 +4647,7 @@ const SECTIONS=[
  th:{ru:`<p><b>unless</b> значит «если не». Это то же самое, что <b>if … not</b>.</p>
 <table><tr><td><span class="en">I will not go unless you come with me.</span></td></tr>
 <tr><td><span class="en">I will not go if you do not come with me.</span></td></tr></table>
-<p>Отрицание уже есть внутри unless, поэтому глагол после него стоит в утвердительной форме:</p>
+<p>При замене if you do not study на unless you study отрицание уже передано. Второе отрицание меняет смысл предупреждения.</p>
 <ul><li><span class="en">Unless you study, you will fail.</span></li><li><span class="bad">Unless you don't study, you will fail.</span></li></ul>
 <p>Как и после if, после unless идёт настоящее время, даже когда речь о будущем:</p>
 <ul><li><span class="en">Unless it rains, we will play tennis.</span></li><li><span class="bad">Unless it will rain, …</span></li></ul>
@@ -4655,7 +4655,7 @@ const SECTIONS=[
  en:`<p><b>unless</b> means <b>if … not</b>.</p>
 <table><tr><td><span class="en">I will not go unless you come with me.</span></td></tr>
 <tr><td><span class="en">I will not go if you do not come with me.</span></td></tr></table>
-<p>The negative is already inside unless, so the verb after it is positive:</p>
+<p>Unless you study expresses the same condition as if you do not study. Adding another negative changes the meaning of this warning.</p>
 <ul><li><span class="en">Unless you study, you will fail.</span></li><li><span class="bad">Unless you don't study, you will fail.</span></li></ul>
 <p>As after if, use the present after unless, even when talking about the future:</p>
 <ul><li><span class="en">Unless it rains, we will play tennis.</span></li><li><span class="bad">Unless it will rain, …</span></li></ul>
@@ -4969,25 +4969,25 @@ const SECTIONS=[
  th:{ru:`<p>Три слова, которые легко перепутать.</p>
 <table><tr><th>for</th><th>since</th><th>ago</th></tr>
 <tr><td>период: сколько длится</td><td>момент начала</td><td>сколько времени назад</td></tr>
-<tr><td>Present Perfect</td><td>Present Perfect</td><td>Past Simple</td></tr>
+<tr><td>Past Simple / Present Perfect / future</td><td>Present Perfect</td><td>Past Simple</td></tr>
 <tr><td><span class="en">for two years</span><br><span class="en">for a long time</span></td><td><span class="en">since 2020</span><br><span class="en">since Monday</span></td><td><span class="en">two years ago</span></td></tr></table>
 <ul><li><span class="en">I have lived here for ten years.</span> — живу и сейчас.</li><li><span class="en">I have lived here since 2016.</span></li><li><span class="en">I moved here ten years ago.</span> — событие в прошлом.</li></ul>
 <p>После since может стоять целое предложение: <span class="en">I have known her since I was a child.</span></p>
-<p>Вопросы: <b>How long…?</b> — Present Perfect, <b>When…?</b> — Past Simple.</p>
+<p><b>For</b> задаёт длительность в разных временах. <span class="en">I worked there for a year.</span> — Я проработал там год. <span class="en">I’ll stay for a week.</span> — Останусь на неделю.</p><p><b>How long…?</b> спрашивает о длительности. <span class="en">How long did you stay?</span> — поездка закончилась. <span class="en">How long have you been here?</span> — человек ещё здесь. Чтобы узнать момент приезда, спроси <span class="en">When did you arrive?</span></p>
 <ul><li><span class="en">How long have you been married?</span></li><li><span class="en">When did you get married?</span></li></ul>`,
  en:`<p>Three words that are easy to confuse.</p>
 <table><tr><th>for</th><th>since</th><th>ago</th></tr>
 <tr><td>a period: how long</td><td>the starting point</td><td>how long before now</td></tr>
-<tr><td>Present Perfect</td><td>Present Perfect</td><td>Past Simple</td></tr>
+<tr><td>Past Simple / Present Perfect / future</td><td>Present Perfect</td><td>Past Simple</td></tr>
 <tr><td><span class="en">for two years</span><br><span class="en">for a long time</span></td><td><span class="en">since 2020</span><br><span class="en">since Monday</span></td><td><span class="en">two years ago</span></td></tr></table>
 <ul><li><span class="en">I have lived here for ten years.</span></li><li><span class="en">I have lived here since 2016.</span></li><li><span class="en">I moved here ten years ago.</span></li></ul>
 <p>since can be followed by a clause: <span class="en">I have known her since I was a child.</span></p>
-<p>Questions: <b>How long…?</b> takes the Present Perfect, <b>When…?</b> the Past Simple.</p>
+<p>Use <b>for</b> to give a duration in different tenses. <span class="en">I worked there for a year.</span> <span class="en">I’ll stay for a week.</span></p><p><b>How long…?</b> asks about duration. <span class="en">How long did you stay?</span> The trip is over. <span class="en">How long have you been here?</span> The person is still here. To ask for the arrival time, say <span class="en">When did you arrive?</span></p>
 <ul><li><span class="en">How long have you been married?</span></li><li><span class="en">When did you get married?</span></li></ul>`},
  rules:{a:{ru:'for + период: for two years, for a long time.',en:'for + a period: for two years, for a long time.'},
   b:{ru:'since + момент начала: since 2020, since Monday, since I was a child.',en:'since + a starting point: since 2020, since Monday, since I was a child.'},
   c:{ru:'ago — с Past Simple: событие в прошлом.',en:'ago goes with the Past Simple: an event in the past.'},
-  d:{ru:'How long…? → Present Perfect. When…? → Past Simple.',en:'How long…? → Present Perfect. When…? → Past Simple.'}},
+  d:{ru:'How long спрашивает о длительности. Ситуация ещё продолжается — Present Perfect. Завершилась — Past Simple.',en:'How long asks about duration. Use the present perfect if the situation continues or the past simple for a finished period.'}},
  say:[['How long have you lived in your current home, and when did you move there?','Сколько ты живёшь в своём нынешнем доме и когда ты туда переехал?'],['How long have you known your best friend? How did you meet?','Сколько ты знаешь своего лучшего друга? Как вы познакомились?'],['When did you start your current job, and how long ago was your last holiday?','Когда ты начал работать на нынешней работе и как давно был твой последний отпуск?']],
  items:[
  ['mc','I have lived here ___ ten years.',['for','since','ago'],0,'a'],
@@ -5137,13 +5137,13 @@ const SECTIONS=[
 <p>Отрицание и вопрос — с did, и тогда <b>use</b> без -d:</p>
 <ul><li><span class="en">I didn't use to like coffee.</span></li><li><span class="en">Did you use to play football?</span></li></ul>
 <p>used to — только о прошлом. Для привычек в настоящем — Present Simple и usually: <span class="en">Now I usually get up at six.</span></p>
-<p>Для одного события used to не подходит, нужен Past Simple: <span class="en">I went to Paris in 2019.</span> <span class="bad">I used to go to Paris in 2019.</span></p>`,
+<p>Для одной поездки в определённый момент подходит <span class="en">I went to Paris in May.</span> Год можно указать и с used to, если речь о привычке. <span class="en">In 2019, I used to go to Paris every month.</span></p>`,
  en:`<p><b>used to + verb</b>: a past habit or state that is no longer true.</p>
 <ul><li><span class="en">I used to smoke.</span> (I don't now.)</li><li><span class="en">She used to live in London.</span></li><li><span class="en">There used to be a cinema here.</span></li></ul>
 <p>Negatives and questions take did, and then it is <b>use</b> without -d:</p>
 <ul><li><span class="en">I didn't use to like coffee.</span></li><li><span class="en">Did you use to play football?</span></li></ul>
 <p>used to is only about the past. For present habits use the Present Simple and usually: <span class="en">Now I usually get up at six.</span></p>
-<p>For a single event use the Past Simple: <span class="en">I went to Paris in 2019.</span> <span class="bad">I used to go to Paris in 2019.</span></p>`},
+<p>For one trip say <span class="en">I went to Paris in May.</span> You can give the year with used to if you mean a repeated habit. <span class="en">In 2019, I used to go to Paris every month.</span></p>`},
  rules:{a:{ru:'used to + первая форма: привычка или состояние в прошлом, которых больше нет.',en:'used to + base form: a past habit or state that is no longer true.'},
   b:{ru:"С did — use без -d: didn't use to, Did you use to…?",en:"With did it is use without -d: didn't use to, Did you use to…?"},
   c:{ru:'Одно событие в прошлом → Past Simple, не used to.',en:'A single past event → Past Simple, not used to.'},
@@ -5461,7 +5461,7 @@ const SECTIONS=[
 <tr><td><span class="en">If I had more money,</span></td><td><span class="en">I would travel.</span></td></tr>
 <tr><td><span class="en">If I won the lottery,</span></td><td><span class="en">I would buy a house.</span></td></tr></table>
 <p>Прошедшее время здесь не про прошлое: оно показывает, что ситуация нереальна.</p>
-<p>После if не ставится would: <span class="bad">If I would have a car, …</span></p>
+<p>В условии используй форму прошедшего времени. <span class="en">If I had a car, I would drive to work.</span> Сравни с ошибкой <span class="bad">If I would have a car, …</span></p>
 <p>С глаголом be принято <b>were</b> для всех лиц, особенно в совете: <span class="en">If I were you, I would talk to her.</span></p>
 <p>Вместо would можно <b>could</b> («смог бы») или <b>might</b> («возможно, …бы»): <span class="en">If she spoke English, she could get a better job.</span> В части с if <b>can</b> становится <b>could</b>: <span class="en">If I could fly, I would go anywhere.</span></p>
 <p>Сравни с первым типом:</p>
@@ -5472,13 +5472,13 @@ const SECTIONS=[
 <tr><td><span class="en">If I had more money,</span></td><td><span class="en">I would travel.</span></td></tr>
 <tr><td><span class="en">If I won the lottery,</span></td><td><span class="en">I would buy a house.</span></td></tr></table>
 <p>The past tense here is not about the past: it shows the situation is unreal.</p>
-<p>No would after if: <span class="bad">If I would have a car, …</span></p>
+<p>Use a past form for this imaginary condition. <span class="en">If I had a car, I would drive to work.</span> Avoid <span class="bad">If I would have a car, …</span></p>
 <p>With be we normally use <b>were</b> for every person, especially for advice: <span class="en">If I were you, I would talk to her.</span></p>
 <p>Instead of would you can use <b>could</b> or <b>might</b>: <span class="en">If she spoke English, she could get a better job.</span> After if, <b>can</b> becomes <b>could</b>: <span class="en">If I could fly, I would go anywhere.</span></p>
 <p>Compare with the first conditional:</p>
 <ul><li><span class="en">If it rains, I will stay at home.</span> — a real possibility.</li><li><span class="en">If I lived in Spain, I would go to the beach every day.</span> — imaginary.</li></ul>`},
  rules:{a:{ru:'if + Past Simple, would + первая форма: воображаемая ситуация.',en:'if + Past Simple, would + base form: an imaginary situation.'},
-  b:{ru:'После if не ставится would: If I had, а не If I would have.',en:'No would after if: If I had, not If I would have.'},
+  b:{ru:'В этом условии используй If I had. Would передаёт результат.',en:'For this hypothetical condition use If I had. Would expresses the result.'},
   c:{ru:'С be — were для всех лиц: If I were you…',en:'With be use were for every person: If I were you…'},
   d:{ru:'Реальная возможность → первый тип (if + настоящее, will).',en:'A real possibility → first conditional (if + present, will).'}},
  say:[['What would you do if you didn\'t have to work?','Что бы ты делал, если бы тебе не нужно было работать?'],['If you could live in any city in the world, where would you live and why?','Если бы ты мог жить в любом городе мира, где бы ты жил и почему?'],['If you were the boss of your company, what would you change?','Если бы ты был начальником в своей компании, что бы ты изменил?']],
@@ -5551,7 +5551,7 @@ const SECTIONS=[
 <tr><td>have done, did</td><td>had done</td></tr></table>
 <ul><li>"I am tired." → <span class="en">He said he was tired.</span></li><li>"I will call you." → <span class="en">She said she would call me.</span></li></ul>
 <p>По-русски время не меняется («он сказал, что <b>устал</b>»), поэтому сдвиг легко забыть.</p>
-<p>Если сказанное верно и сейчас, в живой речи сдвиг часто не делают: <span class="en">She said she likes tea.</span> Но сдвиг всегда правилен, поэтому в упражнениях ставь прошедшее время.</p>
+<p>Если сказанное верно и сейчас, в живой речи сдвиг часто не делают: <span class="en">She said she likes tea.</span> В заданиях на сдвиг времён передавай слова с точки зрения рассказчика в прошлом. При пересказе от себя подумай, что верно сейчас.</p>
 <p><b>say</b> и <b>tell</b>: после tell обязательно «кому».</p>
 <ul><li><span class="en">He said that he was busy.</span></li><li><span class="en">He told me that he was busy.</span> <span class="bad">He said me</span></li></ul>
 <p>Местоимения меняются по смыслу: "I like <b>my</b> job." → Tom said he liked <b>his</b> job.</p>
@@ -5565,13 +5565,13 @@ const SECTIONS=[
 <tr><td>can</td><td>could</td></tr>
 <tr><td>have done, did</td><td>had done</td></tr></table>
 <ul><li>"I am tired." → <span class="en">He said he was tired.</span></li><li>"I will call you." → <span class="en">She said she would call me.</span></li></ul>
-<p>If the statement is still true, speakers often keep the original tense: <span class="en">She said she likes tea.</span> Backshift is always correct, so use it in the exercises.</p>
+<p>If the statement is still true, speakers often keep the original tense: <span class="en">She said she likes tea.</span> In a backshift exercise, report from the past viewpoint. When speaking freely, consider what is still true now.</p>
 <p><b>say</b> and <b>tell</b>: tell needs a person after it.</p>
 <ul><li><span class="en">He said that he was busy.</span></li><li><span class="en">He told me that he was busy.</span> <span class="bad">He said me</span></li></ul>
 <p>Pronouns change to fit: "I like <b>my</b> job." → Tom said he liked <b>his</b> job.</p>
 <p><b>Questions</b>: ask + if or a question word, then statement word order with no do / did:</p>
 <ul><li>"Where do you live?" → <span class="en">She asked where I lived.</span></li><li>"Are you ready?" → <span class="en">He asked if I was ready.</span></li></ul>`},
- rules:{a:{ru:'Время сдвигается назад: is → was, do → did, will → would, can → could, have done → had done.',en:'The tense moves back: is → was, do → did, will → would, can → could, have done → had done.'},
+ rules:{a:{ru:'При пересказе с точки зрения прошлого возможен сдвиг времён. Например, is → was, do → did, will → would, can → could, have done → had done.',en:'When reporting from a past viewpoint, the tense can shift back. For example, is → was, do → did, will → would, can → could, have done → had done.'},
   b:{ru:'say (that)…; tell + кому: He told me…',en:'say (that)…; tell + person: He told me…'},
   c:{ru:'Местоимения меняются по смыслу: I → he, my → his.',en:'Pronouns change to fit: I → he, my → his.'},
   d:{ru:'Вопрос: ask + if / вопросительное слово + прямой порядок слов.',en:'Questions: ask + if / question word + statement word order.'}},
@@ -5642,7 +5642,7 @@ const SECTIONS=[
 <tr><td><span class="en">If I had known,</span></td><td><span class="en">I would have come.</span></td></tr>
 <tr><td><span class="en">If we had left earlier,</span></td><td><span class="en">we would have caught the train.</span></td></tr></table>
 <p>На деле всё было наоборот: я не знал и не пришёл; мы вышли поздно и опоздали.</p>
-<p>После if не ставится would: <span class="bad">If I would have known, …</span></p>
+<p>Для несбывшегося условия в прошлом нужна форма had + третья форма. <span class="en">If I had known, I would have called.</span> Частая ошибка — <span class="bad">If I would have known, …</span></p>
 <p>Вместо would бывают <b>could have</b> («смог бы») и <b>might have</b> («возможно, …бы»): <span class="en">If you had asked, I could have helped.</span></p>
 <p>Сравни со вторым типом:</p>
 <ul><li><span class="en">If I had money, I would buy it.</span> — сейчас денег нет.</li><li><span class="en">If I had had money, I would have bought it.</span> — тогда денег не было.</li></ul>`,
@@ -5652,7 +5652,7 @@ const SECTIONS=[
 <tr><td><span class="en">If I had known,</span></td><td><span class="en">I would have come.</span></td></tr>
 <tr><td><span class="en">If we had left earlier,</span></td><td><span class="en">we would have caught the train.</span></td></tr></table>
 <p>In reality the opposite happened: I did not know and did not come; we left late and missed it.</p>
-<p>No would after if: <span class="bad">If I would have known, …</span></p>
+<p>Use had + past participle for the unreal past condition. <span class="en">If I had known, I would have called.</span> Avoid <span class="bad">If I would have known, …</span></p>
 <p>Instead of would you can use <b>could have</b> or <b>might have</b>: <span class="en">If you had asked, I could have helped.</span></p>
 <p>Compare with the second conditional:</p>
 <ul><li><span class="en">If I had money, I would buy it.</span> — I have no money now.</li><li><span class="en">If I had had money, I would have bought it.</span> — I had no money then.</li></ul>`},
@@ -5803,7 +5803,7 @@ const SECTIONS=[
  fw:{ru:"Напиши о трёх вещах, которые ты хотел бы изменить сейчас (I wish I had…), о двух — в прошлом (I wish I had done… / I should have…) и об одной привычке другого человека (I wish he would…).",en:"Write about three things you would change now (I wish I had…), two in the past (I wish I had done… / I should have…) and one habit of another person (I wish he would…)."}},
 
 {id:'indq',ru:'Вежливые вопросы: Could you tell me…?',en:'Indirect questions',
- th:{ru:`<p>Прямой вопрос незнакомому человеку звучит резко. Вежливее начать с вводной фразы: <b>Could you tell me…, Do you know…, I wonder…, I would like to know…</b></p>
+ th:{ru:`<p>Прямой вопрос может быть вежливым. Если хочется смягчить просьбу, начни с вводной фразы вроде <b>Could you tell me…, Do you know…, I wonder…, I would like to know…</b></p>
 <p>После неё вопрос превращается в обычное предложение: <b>прямой порядок слов, без do / does / did</b>.</p>
 <table><tr><th>Прямой вопрос</th><th>Вежливый вопрос</th></tr>
 <tr><td><span class="en">Where is the station?</span></td><td><span class="en">Could you tell me where the station is?</span></td></tr>
@@ -5968,7 +5968,7 @@ const SECTIONS=[
  fw:{ru:"Посмотри вокруг или вспомни знакомого, которого давно не видел. Напиши 5 догадок: что сейчас происходит (must be, might be, can't be) и что могло случиться раньше (must have, might have).",en:"Look around you, or think of a friend you have not seen for a long time. Write 5 guesses: what is happening now (must be, might be, can't be) and what may have happened earlier (must have, might have)."}},
 
 {id:'pass2',ru:'Пассив в других временах',en:'Passive: has been done, is being done',
- th:{ru:`<p>Пассив — это всегда <b>be + третья форма</b>. Чтобы поменять время, меняем только be.</p>
+ th:{ru:`<p>Основная схема пассива — <b>be + третья форма</b>. Время выражает группа вспомогательных глаголов. Разговорный вариант с get часто описывает перемену. <span class="en">The window got broken.</span></p>
 <table><tr><th>Время</th><th>Форма</th><th>Пример</th></tr>
 <tr><td>Present Perfect</td><td>have / has been + 3-я</td><td><span class="en">The letter has been sent.</span> — Письмо отправлено.</td></tr>
 <tr><td>Present Continuous</td><td>am / is / are being + 3-я</td><td><span class="en">The road is being repaired.</span> — Дорогу ремонтируют.</td></tr>
@@ -5978,7 +5978,7 @@ const SECTIONS=[
 <p>Не путай <b>been</b> и <b>being</b>: been идёт после have, being — после be.</p>
 <p>Третьи формы из заданий: show → <b>shown</b>, sell → <b>sold</b>, pay → <b>paid</b>, hold → <b>held</b>, find → <b>found</b>, steal → <b>stolen</b>.</p>
 <p>Если подлежащее само выполняет действие, пассив не нужен: <span class="en">They have repaired the road.</span> — <span class="en">The road has been repaired.</span></p>`,
- en:`<p>The passive is always <b>be + past participle</b>. To change the tense, change only be.</p>
+ en:`<p>The usual passive uses <b>be + past participle</b>. The auxiliaries carry the tense. An informal get-passive can describe a change. <span class="en">The window got broken.</span></p>
 <table><tr><th>Tense</th><th>Form</th><th>Example</th></tr>
 <tr><td>Present Perfect</td><td>have / has been + participle</td><td><span class="en">The letter has been sent.</span></td></tr>
 <tr><td>Present Continuous</td><td>am / is / are being + participle</td><td><span class="en">The road is being repaired.</span></td></tr>
@@ -6312,7 +6312,7 @@ const SECTIONS=[
 
 {id:'ginf',ru:'Инфинитив и -ing: трудные случаи',en:'to do and doing in depth',
  th:{ru:`<p>Четыре случая, где выбор между <b>to</b> и <b>-ing</b> чаще всего даёт ошибки.</p>
-<p><b>1. После предлога — всегда -ing.</b></p>
+<p><b>1. Если после предлога нужно назвать действие глаголом, обычно выбирай форму на -ing.</b></p>
 <ul><li><span class="en">I am interested in learning Spanish.</span></li><li><span class="en">Thank you for helping me.</span></li><li><span class="en">She left without saying goodbye.</span></li><li><span class="en">I am looking forward to seeing you.</span> — здесь to тоже предлог.</li></ul>
 <p><b>2. Глаголы, у которых to и -ing значат разное.</b></p>
 <table><tr><th>с to</th><th>с -ing</th></tr>
@@ -6323,7 +6323,7 @@ const SECTIONS=[
 <p><b>3. Хочу, чтобы ты…</b> Глагол + человек + to: <span class="en">I want you to come.</span> <span class="en">She asked me to wait.</span> <span class="en">He told us to sit down.</span> Оборот с that здесь не используется.</p>
 <p><b>4. make и let — без to.</b> <span class="en">She made me wait.</span> — заставила ждать. <span class="en">Let me help.</span> — позволь помочь.</p>`,
  en:`<p>Four cases where the choice between <b>to</b> and <b>-ing</b> causes most mistakes.</p>
-<p><b>1. After a preposition, always -ing.</b></p>
+<p><b>1. When a verb follows a preposition, it usually takes the -ing form.</b></p>
 <ul><li><span class="en">I am interested in learning Spanish.</span></li><li><span class="en">Thank you for helping me.</span></li><li><span class="en">She left without saying goodbye.</span></li><li><span class="en">I am looking forward to seeing you.</span> — to is a preposition here.</li></ul>
 <p><b>2. Verbs where to and -ing mean different things.</b></p>
 <table><tr><th>with to</th><th>with -ing</th></tr>
@@ -9126,14 +9126,14 @@ const SECTIONS=[
 <tr><td>if + Past Simple, would have done</td><td>постоянное «сейчас» → прошлое</td><td><span class="en">If I were braver, I would have said something.</span></td></tr></table>
 <p>Первая схема — самая частая: «если бы тогда…, то сейчас…». Подсказки: <b>now, today, still</b> в главной части.</p>
 <p>Вторая: условие — постоянное качество или факт (не боюсь, знаю, живу), а результат был в прошлом.</p>
-<p>Как и всегда, после if нет would.</p>`,
+<p>В этих схемах would относится к результату. Другая ситуация — вежливая просьба. В <span class="en">If you would follow me, please.</span> would передаёт готовность выполнить просьбу.</p>`,
  en:`<p>Sometimes the condition and the result belong to different times. Then the clauses come from different conditionals.</p>
 <table><tr><th>Pattern</th><th>Meaning</th><th>Example</th></tr>
 <tr><td>if + had done, would + verb</td><td>past → present</td><td><span class="en">If I had studied medicine, I would be a doctor now.</span></td></tr>
 <tr><td>if + past simple, would have done</td><td>permanent present → past</td><td><span class="en">If I were braver, I would have said something.</span></td></tr></table>
 <p>The first pattern is the common one: <b>now, today, still</b> in the main clause are signals.</p>
 <p>In the second, the condition is a permanent quality or fact, and the result was in the past.</p>
-<p>As always, no would after if.</p>`},
+<p>In these patterns would belongs to the result. In a polite request, would can express willingness. <span class="en">If you would follow me, please.</span></p>`},
  rules:{a:{ru:'if + had done, would + глагол: прошлое условие, результат сейчас.',en:'if + had done, would + verb: a past condition, a present result.'},
   b:{ru:'if + Past Simple, would have done: постоянное условие, результат в прошлом.',en:'if + past simple, would have done: a permanent condition, a past result.'},
   c:{ru:'После if — не would.',en:'No would after if.'},

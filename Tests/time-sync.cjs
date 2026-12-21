@@ -1,0 +1,70 @@
+const assert=require('node:assert/strict')
+const fixture=require('./time-fixture.cjs'),{host,tick}=require('./host.cjs')
+async function run(){
+ const t1=fixture(),t2=fixture()
+ const a=host({before:t1.install}),b=host({before:t2.install})
+ const date=a.api.today()
+ function pass(from,to,key='lx2',notify=true){
+  const value=from.w.localStorage.getItem(key)
+  assert(value)
+  to.w.localStorage.setItem(key,value)
+  if(notify)to.w.dispatchEvent(new to.w.StorageEvent('storage',{key,newValue:value}))
+ }
+ async function restore(h,data){
+  const file={arrayBuffer:async()=>new TextEncoder().encode(JSON.stringify(data)).buffer}
+  await h.$('#backupIn').onchange({target:{files:[file]}})
+ }
+ b.click('nav [data-go="practice"]');await tick()
+ t2.focus(false)
+ a.click('#resume');await tick()
+ t1.advance(19945)
+ t1.focus(false)
+ pass(a,b)
+ assert.equal(b.w.LXStudy.elapsed(date,'read'),19945)
+ assert.match(b.$('#lx-plan1').textContent,/00:19 из 30 мин/)
+ t2.focus(true)
+ b.click('#lx-plan1');await tick()
+ t2.advance(30055)
+ t2.focus(false)
+ pass(b,a)
+ assert.equal(a.w.LXStudy.elapsed(date,'read'),50000)
+ assert.equal(a.w.LXStudy.state,'idle')
+ assert.equal(a.$('#studyClock strong').textContent,'00:50')
+ t1.focus(true);t1.event('wheel');t1.advance(11300)
+ t2.advance(11500)
+ t1.hide(true)
+ // A frozen tab may miss the storage event entirely.
+ t2.hide(true)
+ pass(a,b,'lx2',false)
+ t2.focus(true);t2.hide(false)
+ assert.equal(b.w.LXStudy.elapsed(date,'read'),61300)
+ assert.equal(b.w.LXStudy.state,'idle')
+ t2.event('wheel');t2.advance(700);t2.focus(false)
+ assert.equal(b.api.dayRec().rsec,62)
+ const snapshot=JSON.parse(b.w.localStorage.getItem('lx2'))
+ const saved={...snapshot,app:'leksika'}
+ const t3=fixture(),c=host({before:t3.install})
+ await restore(c,saved);await restore(c,saved)
+ assert.equal(c.api.dayRec().rsec,62)
+ assert.equal(c.w.LXStudy.summary().amounts[1],62)
+ const older=JSON.parse(JSON.stringify(saved))
+ older.days[date]={rsec:40}
+ await restore(c,older)
+ assert.equal(c.api.dayRec().rsec,62)
+ older.days[date]={rsec:75}
+ await restore(c,older)
+ assert.equal(c.api.dayRec().rsec,75)
+ c.click('#resume');await tick();t3.advance(2000)
+ t3.focus(false)
+ assert.equal(c.api.dayRec().rsec,77)
+ // Old grammar time is included once and a larger update is reflected on the plan.
+ c.click('nav [data-go="practice"]');await tick()
+ const grammar=JSON.stringify({items:{},days:{[date]:{act:94,activeMs:94550,n:1,ok:1,sec:40}}})
+ c.w.localStorage.setItem('gr1',grammar)
+ c.w.dispatchEvent(new c.w.StorageEvent('storage',{key:'gr1',newValue:grammar}))
+ assert.match(c.$('#lx-plan6').textContent,/01:34 из /)
+ assert.equal(c.w.LXStudy.summary().actual,171)
+ for(const h of [a,b,c]){assert.deepEqual(h.errors,[]);h.close()}
+ console.log('Two tab handoff, missed storage events, same-day imports, old counters, grammar and repeated restore OK')
+}
+run().catch(e=>{console.error(e);process.exit(1)})

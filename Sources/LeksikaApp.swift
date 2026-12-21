@@ -32,7 +32,11 @@ struct RootView: View {
                 await AppModel.shared.translator.run(session: session)
             }
             .onChange(of: phase) { _, phase in
-                if phase != .active { model.bridge.checkpoint() }
+                // Native speech may keep playing on the lock screen. Study
+                // time must stop even when WebKit delays visibility events.
+                let active = phase == .active
+                model.bridge.web?.evaluateJavaScript("window.LXStudy?.setHostActive(\(active))")
+                if !active { model.bridge.checkpoint() }
             }
             // The Shortcuts app returns Claude's answer here (leksika://claude/...).
             .onOpenURL { url in

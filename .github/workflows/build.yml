@@ -15,13 +15,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check persistence and existing data compatibility
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Check web app, speech timing and data compatibility
         run: |
-          node Tests/persistence.cjs
           node Tests/prepare-web.cjs
-          npm install --no-save --ignore-scripts jsdom@31.3.0
-          node Tests/studio.cjs
-          node Tests/course.cjs
+          npm install --no-save --ignore-scripts --no-audit --no-fund
+          npm test
+          swiftc -O -parse-as-library Sources/SpeechTiming.swift Sources/KokoroPlayback.swift Tests/SpeechTimingTests.swift -o /tmp/leksika-speech-check
+          /tmp/leksika-speech-check
           swiftc -D STORE_TESTS Sources/Store.swift Tests/main.swift -o /tmp/leksika-store-check
           LEKSIKA_TEST_DIR="$RUNNER_TEMP/leksika-store-test" /tmp/leksika-store-check
 
@@ -48,6 +52,10 @@ jobs:
           test -f "$APP/Info.plist" || { echo "::error::Info.plist missing in app bundle"; exit 1; }
           test -f "$APP/Leksika" || { echo "::error::app binary missing"; exit 1; }
 
+          for file in web/index.html web/grammar.html web/phrases.js web/activity.js web/study.js Kokoro/model.onnx Kokoro/voices.bin Kokoro/tokens.txt; do
+            test -s "$APP/$file" || { echo "::error::App resource missing $file"; exit 1; }
+          done
+
       - name: Package IPA
         run: |
           mkdir -p Payload
@@ -65,7 +73,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" Leksika.ipa --repo "${{ github.repository }}" --title "Лексика 1.6 · грамматика, речь и IELTS Writing · сборка ${{ github.run_number }}" --notes "Улучшены подсказки к ошибкам, добавлены разбор речи и самопроверка IELTS Writing. Файлы данных и bundle identifier сохранены. Установка поверх прежней версии с тем же Apple ID через Sideloadly. Перед обновлением сохраните копии файлов Лексики через приложение Файлы." --latest
+          gh release create "$TAG" Leksika.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Лексика 1.8 · таймеры и Kokoro · сборка $GITHUB_RUN_NUMBER" --notes-file RELEASE.md --latest
 
       - name: Upload build log
         if: always()

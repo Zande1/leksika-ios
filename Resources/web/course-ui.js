@@ -49,6 +49,7 @@ function arrangeCourse(){
 }
 function arrangeUnit(){
  const v=$('#view'),u=UNIT(view.arg),panes={rule:[],examples:[],tasks:[],write:[]}
+ MeaningCards.attach(u,v)
  let key='rule'
  for(const node of [...v.children]){
   if(node.matches('.task'))key=node.textContent.startsWith('Практика')?'tasks':'write'
@@ -73,7 +74,7 @@ function arrangeUnit(){
  select(unitPane,false)
 }
 window.courseHome=()=>{if(!session){unitPane='rule';go('course')}}
-window.leaveCourse=()=>{flushAct();saveNow();if(REC.on)REC.stop();try{speechSynthesis.cancel()}catch{}}
+window.leaveCourse=()=>{flushAct();saveNow();if(REC.on)REC.stop();stopGrammarSpeech();PARENT?.LXStudio?.prepareGrammar?.([])}
 function addRuleHelp(it,s){
  if(s.kind==='test')return
  const u=UNIT(it.u),r=u?.rules?.[it.rule],text=r?.[S.lang]||r?.ru

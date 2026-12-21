@@ -110,6 +110,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
             if let tts = data["tts"] as? String, tts != "Apple" {
                 services.play([(0,text)],data,onStart:{ _ in }) { [weak self] _,err in
                     guard let self else { return }
+                    if err is CancellationError { finish(false); return }
                     if let err {
                         self.warn(err)
                         self.speaker.speak(text:text,rate:rate,voiceId:data["voice"] as? String,done:finish)
@@ -132,12 +133,13 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
             speaker.stop()
             let fallback: (Int) -> Void = { [weak self] index in
                 self?.speaker.speakQueue(Array(items.dropFirst(index)),rate:data["rate"] as? Double ?? 0.9,
-                    voiceId:data["voice"] as? String, repeatEach:data["repeat"] as? Bool ?? false,
+                    voiceId:data["voice"] as? String, timing:SpeechTiming(data),
                     title:data["title"] as? String ?? "Лексика")
             }
             if let tts = data["tts"] as? String, tts != "Apple" {
                 services.play(items,data,onStart:{ [weak self] i in self?.speaker.onSentence?(i) }) { [weak self] i,err in
-                    if let err { self?.warn(err); fallback(i) }
+                    if err is CancellationError { self?.speaker.onQueueEnd?(false) }
+                    else if let err { self?.warn(err); fallback(i) }
                     else { self?.speaker.onQueueEnd?(true) }
                 }
             } else { fallback(0) }
@@ -503,7 +505,12 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         synth.speak(u)
     }
 
-    func stop() { synth.stopSpeaking(at: .immediate) }
+    func stop() {
+        // An old didCancel must not end a newly started Kokoro queue.
+        queued.removeAll()
+        lastOfQueue = nil
+        synth.stopSpeaking(at: .immediate)
+    }
 
     private func utterance(_ text: String, rate: Double, voiceId: String?) -> AVSpeechUtterance {
         let u = AVSpeechUtterance(string: text)
@@ -517,32 +524,23 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         return u
     }
 
-    /// Speaks the rest of a page as one queue. With repeatEach every sentence is said, a pause is left
-    /// to repeat it aloud, and it is said again (shadowing).
-    func speakQueue(_ items: [(Int, String)], rate: Double, voiceId: String?, repeatEach: Bool, title: String) {
-        if synth.isSpeaking || synth.isPaused { synth.stopSpeaking(at: .immediate) }
-        queued.removeAll()
-        lastOfQueue = nil
-        guard !items.isEmpty else { return }
+    /// Apple speech, including fallback, follows the same gap and repeat
+    /// settings as Kokoro. No delay is derived from the number of words.
+    func speakQueue(_ items: [(Int, String)], rate: Double, voiceId: String?, timing: SpeechTiming, title: String) {
+        stop()
+        guard !items.isEmpty else { onQueueEnd?(true); return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: title,
                                                            MPMediaItemPropertyArtist: "Лексика"]
-        for (i, text) in items {
-            let first = utterance(text, rate: rate, voiceId: voiceId)
-            let words = Double(text.split(separator: " ").count)
-            let gap = min(6.0, 1.2 + words * 0.45)
-            queued[ObjectIdentifier(first)] = i
-            if repeatEach {
-                first.postUtteranceDelay = gap
-                let second = utterance(text, rate: rate, voiceId: voiceId)
-                second.postUtteranceDelay = gap
-                queued[ObjectIdentifier(second)] = i
-                synth.speak(first)
-                synth.speak(second)
-                lastOfQueue = ObjectIdentifier(second)
-            } else {
-                synth.speak(first)
-                lastOfQueue = ObjectIdentifier(first)
+        for (index, item) in items.enumerated() {
+            for pass in 0..<timing.passes {
+                let part = utterance(item.1, rate: rate, voiceId: voiceId)
+                part.postUtteranceDelay = timing.pause(afterPass: pass, lastSentence: index == items.count - 1)
+                let key = ObjectIdentifier(part)
+                queued[key] = item.0
+                lastOfQueue = key
+                synth.speak(part)
             }
         }
     }

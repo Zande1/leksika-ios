@@ -1,10 +1,8 @@
-const fs=require('node:fs'),assert=require('node:assert/strict'),{JSDOM}=require('jsdom')
-const web='Resources/web/',read=n=>fs.readFileSync(web+n,'utf8')
-const dom=new JSDOM(read('index.html'),{runScripts:'outside-only',pretendToBeVisual:true,url:'https://example.test'})
-const w=dom.window,d=w.document,$=id=>d.querySelector('#lx-'+id)
-w.localStorage.setItem('lx2',JSON.stringify({words:{work:{k:'work',tr:'работа',ctx:'I work at home.',status:2}},lessons:{one:{title:'Home',text:'I work at home. They work here.'}},days:{},prog:{},kn:{}}))
-w.eval(read('fsrs.js'))
-w.eval(read('studio.js')+'\n'+[...d.scripts].filter(x=>!x.src).map(x=>x.textContent).join('\n')+'\nwindow.st=Studio;window.data=S')
+const assert=require('node:assert/strict')
+const {host}=require('./host.cjs')
+const h=host({data:{words:{work:{k:'work',tr:'работа',ctx:'I work at home.',status:2}},lessons:{one:{title:'Home',text:'I work at home. They work here.'}},days:{},prog:{},kn:{}}})
+const {w,d}=h,$=id=>d.querySelector('#lx-'+id)
+w.st=h.api.Studio;w.data=h.api.S
 async function test(){
  const tick=()=>new Promise(r=>setTimeout(r,25))
  await tick()
