@@ -1,7 +1,7 @@
 // Grammar uses the host's permanent tab bar. This toolbar only switches course views.
 function courseChrome(due){
  const bar=$('#courseBar')
- bar.hidden=!!session||['unit','ielts','oral'].includes(view.name)
+ bar.hidden=!!session||['unit','ielts','oral','preps','level'].includes(view.name)
  if(bar.hidden)return
  $('#title').textContent='Грамматика'
  $('#backBtn').hidden=true
@@ -56,6 +56,12 @@ function arrangeUnit(){
   const section=node.matches('.words')?'examples':key
   panes[section].push(node)
  }
+ const prepTopic={prep:'when',prepmov:'to',vprep:'verbs',timeprep:'deadline',vprep2:'verbs',vprep3:'verbs',adjprep:'adjectives',nounprep:'adjectives',prepby:'travel',cprep:'compound',prepc1:'formal'}[u.id]
+ if(prepTopic){
+  const link=document.createElement('button')
+  link.className='btn';link.textContent='Предлоги · сравнить и потренироваться →'
+  link.onclick=()=>go('preps',prepTopic);v.append(link);panes.rule.push(link)
+ }
  const titles={rule:'Правило',examples:'Примеры',tasks:'Задания',write:'Речь и текст'}
  const bar=document.createElement('div');bar.className='subnav unitSwitch'
  const end=document.createElement('button');end.className='btn primary big';end.textContent='К заданиям →'
@@ -72,6 +78,11 @@ function arrangeUnit(){
  }
  v.prepend(bar);v.append(end);end.onclick=()=>select('tasks')
  select(unitPane,false)
+}
+window.openWorkshop=target=>{
+ if(session||REC.on||view.name==='ielts'&&view.arg)return tip('Сначала заверши текущее занятие в грамматике.',4500)
+ if(target==='preps')go('preps')
+ if(target==='level')Placement.open()
 }
 window.courseHome=()=>{if(!session){unitPane='rule';go('course')}}
 window.leaveCourse=()=>{flushAct();saveNow();if(REC.on)REC.stop();stopGrammarSpeech();PARENT?.LXStudio?.prepareGrammar?.([])}

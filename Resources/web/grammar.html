@@ -397,6 +397,8 @@ function studyScreen(){
   if(replaced)return false
   if(session)return session.i<session.q.length
   if(view.name==='ielts')return view.arg==='write'||view.arg==='speak'&&!!MOCK&&MOCK.i<MOCK.steps.length
+  if(view.name==='preps')return Prepositions.active()
+  if(view.name==='level')return Placement.active()
   return view.name==='unit'||view.name==='oral'
 }
 function creditCourse(date,ms){
@@ -936,17 +938,19 @@ function render(){
     $('header.top').hidden=true;$('#courseBar').hidden=true;
     return renderSession();
   }
-  document.querySelectorAll('nav.tabs [data-go]').forEach(b=>{const on=b.dataset.go===view.name||((view.name==='unit'||view.name==='ielts'||view.name==='oral')&&b.dataset.go==='course');on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});
+  document.querySelectorAll('nav.tabs [data-go]').forEach(b=>{const on=b.dataset.go===view.name||((view.name==='unit'||view.name==='ielts'||view.name==='oral'||view.name==='preps'||view.name==='level')&&b.dataset.go==='course');on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});
   const queue=dueIds(),due=queue.length,bd=$('#dueBadge');bd.hidden=!due;bd.textContent=due>99?'99+':due;
   const back=$('#backBtn');back.innerHTML=BACK;$('#topActions').innerHTML='';
   if(view.name!=='ielts'){clearInterval(IT);if(REC.on)REC.stop()}
 
   $('header.top').hidden=false;
   if(view.name==='unit'){back.hidden=false;back.setAttribute('aria-label','К курсу');back.onclick=()=>go('course')}
+  else if(view.name==='level'){back.hidden=false;back.setAttribute('aria-label','Назад');back.onclick=Placement.back}
+  else if(view.name==='preps'){back.hidden=false;back.setAttribute('aria-label','Назад');back.onclick=Prepositions.back}
   else if(view.name==='ielts'){back.hidden=false;back.setAttribute('aria-label','Назад');back.onclick=()=>{if(REC.on)REC.stop();go(view.arg?'ielts':'course')}}
   else if(EMB){back.hidden=true;back.setAttribute('aria-label','Назад в Лексику');back.onclick=()=>{saveNow();PARENT.__closeGrammar()}}
   else back.hidden=true;
-  ({course:renderCourse,unit:renderUnit,review:renderReview,stats:renderStats,settings:renderSettings,ielts:renderIelts,oral:SpeechReview.renderPage})[view.name](queue);courseChrome(due);if(view.name==="course")arrangeCourse();if(view.name==="unit")arrangeUnit();showClinic();
+  ({course:renderCourse,unit:renderUnit,review:renderReview,stats:renderStats,settings:renderSettings,ielts:renderIelts,oral:SpeechReview.renderPage,preps:Prepositions.render,level:Placement.render})[view.name](queue);courseChrome(due);if(view.name==="course")arrangeCourse();if(view.name==="unit")arrangeUnit();showClinic();
   if(view.name==='stats'){
     const clinic=$('.clinic');
     clinic.insertAdjacentHTML('afterend',SpeechReview.stats());
@@ -966,6 +970,7 @@ function renderCourse(queue){
   const due=queue.length;
   if(mine.some(u=>CORE.has(u.id)))h+=`<div class="corenote">Пометка «главное» — самые нужные темы уровня. Они открыты сразу: если времени мало, начни с них.</div>`;
   if(due)h+=`<button class="btn primary big" id="revBtn">Повторить: ${due} ${plural(due,'задание','задания','заданий')}</button>`;
+  h+='<div class="quickGroup">'+Prepositions.banner()+Placement.banner()+'</div>'
   h+='<div class="courseTools"><button class="btn" id="oralBtn">Разбор речи</button><button class="btn" id="ieltsBtn">Пробный IELTS</button></div>';
   const testCard=(key,units,title,ru,n)=>{const open=units.every(unitDone),t=S.tests[key];
     return `<button class="unit test ${t&&t.best>=PASS?'done':''} ${open?'':'locked'}" data-test="${key}" ${open?'':'disabled'}>
@@ -994,6 +999,8 @@ function renderCourse(queue){
     const lv=key.slice(6),us=lvUnits(lv),n=levelTestSize(lv);
     startTest(key,us,n,'Final test',SECTIONS.filter(x=>x.lv===lv).flatMap(x=>TQ[x.id]||[]),Math.max(0,n-us.length))});
   $('#revBtn')&&($('#revBtn').onclick=startReview);
+  $('#placementBtn').onclick=Placement.open
+  $('#prepsBtn').onclick=()=>go('preps');
   $('#oralBtn').onclick=()=>SpeechReview.open();
   $('#ieltsBtn')&&($('#ieltsBtn').onclick=()=>go('ielts'));
   document.querySelectorAll('.unit[data-u]').forEach(b=>b.onclick=()=>go('unit',b.dataset.u));
@@ -1191,7 +1198,7 @@ function renderSettings(){
     LS.set('lx-studio',{...LS.get('lx-studio',{}),gap:n});drawGap(n)
   };
   $('#goal').onchange=e=>{S.goal=+e.target.value;save()};
-  $('#reset').onclick=e=>{const b=e.currentTarget;if(b.dataset.arm){S.items={};S.steps={};S.days={};S.log=[];S.tests={};delete S.clinic;delete S.curs;delete S.clinicRun;delete S.spokenLog;saveNow();go('course')}else{b.dataset.arm=1;b.textContent='Нажми ещё раз, чтобы удалить всё'}};
+  $('#reset').onclick=e=>{const b=e.currentTarget;if(b.dataset.arm){S.items={};S.steps={};S.days={};S.log=[];S.tests={};delete S.placement;delete S.preps;delete S.clinic;delete S.curs;delete S.clinicRun;delete S.spokenLog;saveNow();go('course')}else{b.dataset.arm=1;b.textContent='Нажми ещё раз, чтобы удалить всё'}};
 }
 
 /* ================= sessions ================= */
@@ -1465,4 +1472,4 @@ function renderSummary(){
   clinicTransfer(s);$('#doneBtn').onclick=()=>{const k=s.kind,u=s.unit;session=null;k==='step'?go('unit',u):go('review')};
 }
 
-</script><script src="course-data.js"></script><script src="course-engine.js"></script><script src="coach.js"></script><script src="writing.js"></script><script src="speaking.js"></script><script src="clinic.js"></script><script src="course-ui.js"></script><script>initCourseClock();render()</script></body></html>
+</script><script src="course-data.js"></script><script src="course-engine.js"></script><script src="coach.js"></script><script src="writing.js"></script><script src="speaking.js"></script><script src="clinic.js"></script><script src="prep-data.js"></script><script src="prepositions.js"></script><script src="placement.js"></script><script src="course-ui.js"></script><script>initCourseClock();render()</script></body></html>

@@ -15,14 +15,23 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
     let services = Services()
     let speaker = Speaker()
     let voiceRecorder = VoiceRecorder()
+    private var readerQueue = 0
 
     init(translator: Translator) {
         self.translator = translator
         super.init()
         // Listening goes on with the screen locked: the page is spoken from a native queue and
         // progress is reported back to the page as it plays.
-        speaker.onSentence = { [weak self] i in self?.web?.evaluateJavaScript("window.__spk&&window.__spk.onSent(\(i))") }
-        speaker.onQueueEnd = { [weak self] done in self?.web?.evaluateJavaScript("window.__spk&&window.__spk.onEnd(\(done))") }
+        speaker.onSentence = { [weak self] i in
+            guard let self, self.readerQueue > 0 else { return }
+            self.web?.evaluateJavaScript("window.__spk?.onSent(\(i),\(self.readerQueue))")
+        }
+        speaker.onQueueEnd = { [weak self] done in
+            guard let self, self.readerQueue > 0 else { return }
+            let token = self.readerQueue
+            self.readerQueue = 0
+            self.web?.evaluateJavaScript("window.__spk?.onEnd(\(done),\(token))")
+        }
     }
 
     func userContentController(_ userContentController: WKUserContentController,
@@ -102,6 +111,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
             if voiceRecorder.isRecording { reply(id, false, ["code": "recording"]); break }
             let text = data["text"] as? String ?? ""
             let rate = (data["rate"] as? NSNumber)?.doubleValue ?? 0.9
+            readerQueue = 0
             services.stop()
             speaker.stop()
             let finish: (Bool) -> Void = { [weak self] finished in
@@ -119,8 +129,20 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
             } else { speaker.speak(text:text,rate:rate,voiceId:data["voice"] as? String,done:finish) }
 
         case "stop":
+            readerQueue = 0
             services.stop()
             speaker.stop()
+
+        case "speechProgress":
+            guard readerQueue > 0, (data["queue"] as? NSNumber)?.intValue == readerQueue,
+                  services.advancing() || speaker.advancing else { break }
+            web?.evaluateJavaScript("window.__spk?.onPulse(\(readerQueue))")
+
+        case "setSpeechGap":
+            guard readerQueue > 0, (data["queue"] as? NSNumber)?.intValue == readerQueue else { break }
+            let seconds = SpeechTiming(data).gap
+            services.setGap(seconds)
+            speaker.interval.update(seconds)
 
         case "speakQueue":
             if voiceRecorder.isRecording { break }
@@ -129,11 +151,17 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
                 guard let i = (item["i"] as? NSNumber)?.intValue, let t = item["text"] as? String else { return nil }
                 return (i, t)
             }
+            readerQueue = 0
             services.stop()
             speaker.stop()
+            readerQueue = (data["queue"] as? NSNumber)?.intValue ?? 0
+            var settings = data
             let fallback: (Int) -> Void = { [weak self] index in
+                if data["tts"] as? String != "Apple", let latest = self?.services.interval.seconds {
+                    settings["gap"] = latest
+                }
                 self?.speaker.speakQueue(Array(items.dropFirst(index)),rate:data["rate"] as? Double ?? 0.9,
-                    voiceId:data["voice"] as? String, timing:SpeechTiming(data),
+                    voiceId:data["voice"] as? String, timing:SpeechTiming(settings),
                     title:data["title"] as? String ?? "Лексика")
             }
             if let tts = data["tts"] as? String, tts != "Apple" {
@@ -159,6 +187,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
 
         // Speaking practice: record an answer, then give back what was said as text.
         case "recStart":
+            readerQueue = 0
             services.stop()
             speaker.stop()
             Task { @MainActor in
@@ -177,6 +206,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
             }
 
         case "recPlay":
+            readerQueue = 0
             services.stop()
             speaker.stop()
             let played = voiceRecorder.play()
@@ -449,7 +479,10 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     private var callbacks: [ObjectIdentifier: (Bool) -> Void] = [:]
     /// Utterances of the current page queue and the sentence index each one belongs to.
     private var queued: [ObjectIdentifier: Int] = [:]
-    private var lastOfQueue: ObjectIdentifier?
+    private var remaining: [(Int, AVSpeechUtterance)] = []
+    private var gapJob: Task<Void, Never>?
+    let interval = SpeechInterval()
+    var advancing: Bool { !queued.isEmpty && synth.isSpeaking && !synth.isPaused }
     var onSentence: ((Int) -> Void)?
     var onQueueEnd: ((Bool) -> Void)?
 
@@ -508,7 +541,9 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     func stop() {
         // An old didCancel must not end a newly started Kokoro queue.
         queued.removeAll()
-        lastOfQueue = nil
+        remaining.removeAll()
+        gapJob?.cancel()
+        gapJob = nil
         synth.stopSpeaking(at: .immediate)
     }
 
@@ -533,15 +568,28 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         try? AVAudioSession.sharedInstance().setActive(true)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: title,
                                                            MPMediaItemPropertyArtist: "Лексика"]
-        for (index, item) in items.enumerated() {
-            for pass in 0..<timing.passes {
-                let part = utterance(item.1, rate: rate, voiceId: voiceId)
-                part.postUtteranceDelay = timing.pause(afterPass: pass, lastSentence: index == items.count - 1)
-                let key = ObjectIdentifier(part)
-                queued[key] = item.0
-                lastOfQueue = key
-                synth.speak(part)
+        interval.update(timing.gap)
+        for item in items.reversed() {
+            for _ in 0..<timing.passes {
+                remaining.append((item.0, utterance(item.1, rate: rate, voiceId: voiceId)))
             }
+        }
+        speakNext()
+    }
+
+    private func speakNext() {
+        guard let (index, part) = remaining.popLast() else { onQueueEnd?(true); return }
+        queued[ObjectIdentifier(part)] = index
+        synth.speak(part)
+    }
+
+    private func finishedPart() {
+        if remaining.isEmpty || interval.seconds == 0 { speakNext(); return }
+        let ended = ContinuousClock.now
+        gapJob = Task { [weak self] in
+            guard let self else { return }
+            do { try await self.interval.wait(since: ended) } catch { return }
+            if !Task.isCancelled { self.speakNext() }
         }
     }
 
@@ -556,10 +604,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         let key = ObjectIdentifier(utterance)
         Task { @MainActor in
             self.callbacks.removeValue(forKey: key)?(true)
-            if self.queued.removeValue(forKey: key) != nil, key == self.lastOfQueue {
-                self.lastOfQueue = nil
-                self.onQueueEnd?(true)
-            }
+            if self.queued.removeValue(forKey: key) != nil { self.finishedPart() }
         }
     }
 
@@ -567,8 +612,8 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         let key = ObjectIdentifier(utterance)
         Task { @MainActor in
             self.callbacks.removeValue(forKey: key)?(false)
-            if self.queued.removeValue(forKey: key) != nil, self.lastOfQueue != nil {
-                self.lastOfQueue = nil
+            if self.queued.removeValue(forKey: key) != nil {
+                self.remaining.removeAll()
                 self.queued.removeAll()
                 self.onQueueEnd?(false)
             }

@@ -4,20 +4,22 @@ const {JSDOM}=require('jsdom')
 const dir=fs.existsSync(path.join(__dirname,'../Resources/web/index.html'))?'../Resources/web':'../Resources/web'
 const read=name=>fs.readFileSync(path.join(__dirname,dir,name),'utf8')
 const fixture=require('./time-fixture.cjs')
-async function load(native=false,gap=0,repeat=false){
+async function load(native=false,gap=0,repeat=false,options={}){
  const dom=new JSDOM(read('index.html'),{runScripts:'outside-only',pretendToBeVisual:true,url:'https://example.test/#read'})
  const w=dom.window,d=w.document,$=sel=>d.querySelector(sel),calls=[],speech=[],errors=[]
  const t=fixture()
  t.install(w);w.scrollTo=()=>{};w.matchMedia=()=>({matches:true});w.HTMLElement.prototype.scrollIntoView=()=>{}
  w.addEventListener('error',e=>errors.push(String(e.error)))
- const lessons={demo0:{title:'Test',text:'Hi there. A longer sentence with seven different words. Goodbye.'}}
+ const lessons={demo0:{title:'Test',text:options.text||'Hi there. A longer sentence with seven different words. Goodbye.'}}
  const data={words:{},kn:{},days:{},prog:{},lessons}
  w.localStorage.setItem('lx-studio',JSON.stringify({tts:'Kokoro',voiceID:'2',second:'3',gap,minutes:120}))
+ w.localStorage.setItem('lx-rate',String(options.rate||1))
  w.localStorage.setItem('lx-repeat',JSON.stringify(repeat))
  w.localStorage.setItem('lx-lesson',JSON.stringify('demo0'))
  w.localStorage.setItem('lx2',JSON.stringify(data))
  if(native)w.webkit={messageHandlers:{native:{postMessage({id,type,data:body}){
   calls.push({type,body})
+  if(type==='speechProgress'&&options.progress)w.__spk.onPulse(body.queue)
   if(id)w.__nb(id,true,({load:{data,lessons,grammar:{}},voices:[],lemmas:[],serviceInfo:{keys:[],usage:[0,0]}})[type]??true)
  }}}}
  else{
@@ -89,15 +91,19 @@ async function run(){
   assert.equal(n.w.LXStudy.summary().actual,before,'Lock screen was counted as active study')
  }
  assert.match(n.$('#pbInfo').textContent,/2 из 3/)
+ const lastGap=()=>n.calls.filter(c=>c.type==='setSpeechGap').at(-1)?.body
+ const countQueues=()=>n.calls.filter(c=>c.type==='speakQueue').length
+ const callsBefore=n.calls.length
  n.choose(1)
- assert.equal(queue().gap,1)
- assert.equal(queue().items[0].i,1)
+ assert.equal(lastGap().gap,1);assert.equal(lastGap().queue,queue().queue)
+ assert.equal(countQueues(),1);assert.equal(n.run('playIdx'),1)
+ assert(!n.calls.slice(callsBefore).some(c=>c.type==='stop'))
  assert.equal(queue().second,'3')
  const slider=n.$('#phraseGap')
  slider.value='0.35';slider.dispatchEvent(new n.w.Event('input'));slider.dispatchEvent(new n.w.Event('change'))
- assert.equal(queue().gap,0.35)
+ assert.equal(lastGap().gap,0.35)
  n.choose(0)
- assert.equal(queue().gap,0)
+ assert.equal(lastGap().gap,0);assert.equal(countQueues(),1)
  const opts=JSON.parse(n.w.localStorage.getItem('lx-studio'))
  assert.equal(opts.gap,0);assert.equal(opts.minutes,120);assert.equal(opts.voiceID,'2')
  n.w.__spk.onEnd(true);assert.equal(n.run('reading'),null)
@@ -106,4 +112,5 @@ async function run(){
  n.close()
  console.log('Exact speech spacing with and without repeats, live gap change, stop, last sentence and native Kokoro settings OK')
 }
-run().catch(e=>{console.error(e);process.exit(1)})
+module.exports=load
+if(require.main===module)run().catch(e=>{console.error(e);process.exit(1)})

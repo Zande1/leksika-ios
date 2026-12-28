@@ -8,20 +8,16 @@ const StudyPlan=(()=>{
  const duration=()=>Math.min(360,Math.max(10,Math.round(Number(Studio.settings().minutes)||90)))
  const dayAt=stamp=>today(new Date(stamp))
  let clock,course,unhook,alarm,strip,viewData,cache,hostActive=true
- function weights(){
-  const words=[...S.words.values()].filter(w=>w.k&&w.status!==-1)
-  const lessons=[...S.lessons.values()].some(l=>l.text)
-  const weak=['read','recall','hear','write','talk'].map((k,i)=>{
-   let a=0,b=0
-   for(const w of words){const [h,n]=w.skills?.[k]||[0,0];a+=h;b+=n}
-   return [b?a/b:0,i]
-  }).sort((a,b)=>a[0]-b[0])[0][1]
+ function profile(list){
+  const words=list||[...S.words.values()].filter(w=>w.k&&w.status!==-1)
+  const hasLesson=[...S.lessons.values()].some(l=>l.text),due=dueKeys().length
   const usable=words.filter(w=>ReaderWords.usable(w.tr))
-  const mistakes=usable.some(w=>w.lapses||Object.values(w.skills||{}).some(([hit,n])=>hit<n))
-  const w=[dueKeys().length||session?2:0,lessons?3:0,lessons?2:0,usable.length||lessons?2:0,NATIVE&&canAsk()?2:0,mistakes?1:0,3]
-  const boost=[1,3,2,3,4][weak]
-  if(w[boost])w[boost]+=2
-  return w
+  const mistakes=usable.some(w=>w.lapses||Object.values(w.skills||{}).some(p=>Array.isArray(p)&&p[0]<p[1]))
+  const focus=StudyInsights.focus({hasLesson,usable:usable.length,due,mistakes,hasWords:words.length})
+  const weights=[due||session?2:0,hasLesson?3:0,hasLesson?2:0,usable.length||hasLesson?2:0,NATIVE&&canAsk()?2:0,mistakes?1:0,3]
+  const boost=focus&&weights[focus.goal]?focus.goal:1
+  if(weights[boost])weights[boost]+=2
+  return {weights,focus}
  }
  function valid(s){
   return s&&Array.isArray(s.weights)&&s.weights.length===keys.length&&
@@ -32,15 +28,22 @@ const StudyPlan=(()=>{
   const total=w.reduce((a,b)=>a+b,0)
   const plan=w.map(v=>Math.floor(minutes*v/total))
   plan[6]+=minutes-plan.reduce((a,b)=>a+b,0)
+  // Even a ten-minute plan must offer every selected activity at least a minute.
+  w.forEach((v,i)=>{
+   if(v>0&&!plan[i]){
+    const donor=plan.indexOf(Math.max(...plan))
+    if(plan[donor]>1){plan[donor]--;plan[i]++}
+   }
+  })
   return plan
  }
  const row=d=>S.days[d]||(d===today()?dayRec():(S.days[d]={}))
- function targets(d,resize=false){
+ function targets(d,resize=false,proposed){
   const r=row(d)
   if(cache?.source===r.study&&r.study&&cache.date===d&&!resize)return cache.plan
   let s=r.study
   if(!valid(s)){
-   s=r.study={minutes:duration(),weights:weights(),ms:{}}
+   s=r.study={minutes:duration(),weights:(proposed||profile()).weights,ms:{}}
    saveDay()
   }else if(resize&&s.minutes!==duration()){
    s.minutes=duration();s.changedAt=Date.now();saveDay()
@@ -108,9 +111,10 @@ const StudyPlan=(()=>{
  function meter(percent){
   return '<span class="study-track" aria-hidden="true"><i style="width:'+percent+'%"></i></span>'
  }
- function board(){
+ function board(list){
   clock.select()
-  const d=today(),plan=targets(d)
+  const guide=profile(list),d=today(),plan=targets(d,false,guide)
+  const focus=guide.focus,advice=StudyInsights.pace(duration())
   const {amounts,minutes,actual,credited,left}=summary(d)
   const extra=actual-credited
   function item(i){
@@ -131,9 +135,12 @@ const StudyPlan=(()=>{
    '<div class="study-value"><strong>'+time(credited*1000)+'</strong> из '+minutes+' мин</div>'+meter(percent)+
    '<div class="study-total"><span>'+(left?'Осталось '+time(left*1000):'Все цели достигнуты')+'</span><span>'+planned.filter(i=>amounts[i]>=plan[i]*60).length+' из '+planned.length+' целей</span></div>'+
    (extra?'<div class="study-extra">Всего за день '+time(actual*1000)+' · дополнительно '+time(extra*1000)+'</div>':'')+'</div>'+
+   (focus?'<button type="button" class="study-suggest" id="lx-focus" data-key="'+focus.key+'"><span><small>Стоит потренировать</small><b>'+esc(focus.title)+'</b><small>'+esc(focus.note)+'</small></span>'+glyph('arrow')+'</button>':'')+
    '<div class="study-list">'+planned.map(item).join('')+others.map(item).join('')+'</div>'+
+   (advice?'<div class="study-pace"><span>Обычная длительность занятия за последние две недели · <b>'+advice.median+' мин</b></span><small>Медиана за '+advice.n+' учебн. дн., без сегодняшнего дня</small><button id="lx-usePace" type="button" class="btn" data-minutes="'+advice.recommended+'">Предложить цель · '+advice.recommended+' мин</button></div>':'')+
    '<details class="study-help"><summary>Как считается время</summary><p>Таймер идёт во время занятия. Меню и выбор заданий не считаются. В другой вкладке, при потере фокуса или блокировке экрана он сразу ставится на паузу.</p>'+
-   '<p>Через минуту без действий таймер остановится. Коснись экрана, пролистай текст или продолжи ввод, чтобы запустить его. Во время озвучки текста можно просто слушать. После ручной паузы нажми «Продолжить».</p>'+
+   '<p>Через минуту без действий таймер остановится. Коснись экрана, пролистай текст или продолжи ввод, чтобы запустить его. Во время озвучки текста можно просто слушать. После окончания озвучки коснись текста или прокрути его, чтобы продолжить отсчёт. После ручной паузы нажми «Продолжить».</p>'+
+   '<p>План на день учитывает доступные занятия, результаты за 14 дней и ошибки в предлогах. Цели по разделам сохраняются до 04:00. Рекомендация может меняться по ходу дня.</p>'+
    '<p>Время показано в минутах и секундах, после часа добавляются часы. Каждая цель заполняется отдельно. Дополнительное время сохраняется в итоге за день. Новый план начинается в 04:00 по местному времени.</p></details></section>'
  }
  function bindBoard(home){
@@ -141,6 +148,12 @@ const StudyPlan=(()=>{
   btn.onclick=()=>{
    form.hidden=!form.hidden;btn.setAttribute('aria-expanded',String(!form.hidden))
    if(!form.hidden){input.focus();input.select()}
+  }
+  const suggested=$('#lx-usePace')
+  if(suggested)suggested.onclick=()=>{
+   if(form.hidden)btn.click()
+   input.value=suggested.dataset.minutes;input.focus();input.select()
+   form.scrollIntoView?.({block:'center'})
   }
   form.onsubmit=e=>{
    e.preventDefault()
@@ -239,8 +252,8 @@ const StudyPlan=(()=>{
  function merge(d,other,importing=false){
   if(!other||typeof other!=='object'||!/^\d{4}-\d{2}-\d{2}$/.test(d))return false
   const r=row(d),local=r.study,remote=other.study
-  const take=valid(remote)&&(!valid(local)||(!importing&&number(remote.changedAt)>number(local.changedAt)))
-  let changed=take
+  const take=!!valid(remote)&&(!valid(local)||(!importing&&number(remote.changedAt)>number(local.changedAt)))
+  let changed=StudyInsights.merge(r,other)||take
   if(valid(local)||take){
    const base=take?remote:local,ms={}
    for(const k of keys){
@@ -284,7 +297,9 @@ const StudyPlan=(()=>{
   if(!hostActive)clock.hold()
  }
  function start(){
-  clock=StudyActivity.create({day:dayAt,credit,write,paint,visible:()=>hostActive,roll:()=>queueMicrotask(refresh)})
+  clock=StudyActivity.create({day:dayAt,credit,write,paint,probe:k=>{
+   if(k==='read')probeReaderAudio()
+  },visible:()=>hostActive,roll:()=>queueMicrotask(refresh)})
   clock.watch();dayCheck()
   window.addEventListener('storage',onChange)
   window.addEventListener('pageshow',e=>{dayCheck();if(e.persisted)resumeTab()})
@@ -292,5 +307,7 @@ const StudyPlan=(()=>{
  }
  return {start,sync,connect,board,bindBoard,caption,summary,elapsed,merge,setHostActive,
   leave:()=>clock.select(),flush:()=>clock.flush(),playback:()=>clock.playback(),
+  playbackEnded:()=>{if(clock.kind==='read'&&clock.state==='running')clock.hold()},
+  foreground:()=>hostActive&&!document.hidden&&(!document.hasFocus||document.hasFocus()),
   resize:()=>{targets(today(),true)},get state(){return clock.state},get activity(){return clock.kind}}
 })()

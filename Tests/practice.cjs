@@ -62,6 +62,9 @@ for(const it of ITEMS.values()){
 }
 assert.equal(Coach.detect(ITEMS.get('ps2.2'),'purple'),undefined)
 assert.equal(Coach.scan("She doesn't work. They didn't go. I have been here since Monday.").length,0)
+assert.equal(Coach.scan('It depends on next Monday.').length,0)
+assert.equal(Coach.scan('We met on last Friday.')[0].fix,'last Friday')
+assert.equal(Coach.scan('I listen music.')[0].fix,'listen to music')
 assert.equal(Coach.scan('She don’t work. She doesn’t likes it. I didn’t went.').length,3)
 assert.equal(Coach.scan('I have worked here since three years ago.').length,0)
 for(const statement of ['She need not have cooked so much.', 'He need only ask.', 'Does she work here?', 'I will do everything I can to help.', 'My brother doesn’t play football.', 'They were late.'])assert.equal(Coach.scan(statement).length,0,statement)

@@ -3,9 +3,16 @@ import Foundation
 @MainActor
 protocol KokoroOutput: AnyObject {
     var interrupted: (() -> Void)? { get set }
+    var cursor: Int64? { get }
+    func setGap(_ seconds: Double)
     func enqueue(_ clip: KokoroClip, played: @escaping @MainActor () -> Void) throws
     func start() throws
     func stop()
+}
+
+extension KokoroOutput {
+    var cursor: Int64? { nil }
+    func setGap(_ seconds: Double) {}
 }
 
 /// A bounded queue of audio buffers. The synthesizer works ahead while the
@@ -21,6 +28,8 @@ final class KokoroPlayback {
     private(set) var completed = 0
     private var started = false
     private var stopped = false
+    var cursor: Int64? { started && !stopped && !pending.isEmpty ? output.cursor : nil }
+    func setGap(_ seconds: Double) { output.setGap(seconds) }
 
     init(output: KokoroOutput, rate: Double, onStart: @escaping (Int) -> Void) {
         self.output = output
@@ -100,6 +109,109 @@ final class KokoroPlayback {
     }
 }
 
+/// Keep dry PCM while the synthesizer prepares later sentences. Commit only
+/// a short tail ahead of each transition, so a change cannot restart speech.
+/// All decisions are made off the audio rendering thread.
+struct SpeechPackets {
+    struct Packet {
+        let id: Int
+        let count: Int
+        let voice: ArraySlice<Float>?
+        let endsSentence: Bool
+    }
+    private struct Entry {
+        let samples: [Float]
+        var position = 0
+        var passes: Int
+        var waiting: Bool
+        var padding = 0
+    }
+    private var queue: [Entry] = []
+    private var inFlight: [(id: Int, count: Int)] = []
+    private let rate: Double
+    private let sampleRate: Int
+    private let lead: Int
+    private let passes: Int
+    private var nextID = 0
+    private var gapFrames: Int
+    private var first = true
+
+    init(sampleRate: Int, timing: SpeechTiming) {
+        self.sampleRate = sampleRate
+        rate = timing.rate
+        passes = timing.passes
+        lead = max(1, Int(Double(sampleRate) * timing.rate * 0.15))
+        gapFrames = timing.gapFrames(at: sampleRate)
+    }
+    mutating func setGap(_ value: Double) {
+        gapFrames = SpeechTiming(["gap": value,"rate": rate]).gapFrames(at: sampleRate)
+    }
+    mutating func append(_ clip: KokoroClip) throws {
+        guard clip.sampleRate == sampleRate, clip.samples.count == clip.speechFrames,
+              clip.speechFrames > 0 else { throw KokoroClip.Invalid.wave }
+        queue.append(Entry(samples: clip.samples, passes: passes, waiting: !first))
+        first = false
+    }
+    mutating func consumed(_ id: Int) {
+        // A rendered callback may arrive after a later buffer was consumed.
+        inFlight.removeAll { $0.id <= id }
+    }
+    mutating func next() -> Packet? {
+        guard !queue.isEmpty, inFlight.count < 12,
+              inFlight.dropFirst().reduce(0, { $0 + $1.count }) < lead else { return nil }
+        nextID += 1
+        if queue[0].waiting {
+            let silence = min(lead, gapFrames - queue[0].padding)
+            if silence > 0 {
+                queue[0].padding += silence
+                inFlight.append((nextID,silence))
+                return Packet(id: nextID, count: silence, voice: nil, endsSentence: false)
+            }
+            queue[0].waiting = false
+        }
+        let start = queue[0].position, length = queue[0].samples.count
+        // Schedule the long prefix once. Its consumption leaves a safety
+        // buffer before the next sentence, even with no gap.
+        let end = length - start > lead ? length - lead : length
+        let block = queue[0].samples[start..<end]
+        let finished = end == length && queue[0].passes == 1
+        if finished {
+            queue.removeFirst()
+        } else if end == length {
+            queue[0].passes -= 1
+            queue[0].position = 0
+            queue[0].padding = 0
+            queue[0].waiting = true
+        } else {
+            queue[0].position = end
+        }
+        inFlight.append((nextID, block.count))
+        return Packet(id: nextID, count: block.count, voice: block, endsSentence: finished)
+    }
+}
+
+/// Adjustable interval for system voices and downloaded clips. A changed
+/// setting uses the original finish time, including time spent preparing audio.
+@MainActor
+final class SpeechInterval {
+    private(set) var seconds: Double = 0
+    private var sleeper: Task<Void, Never>?
+    func update(_ value: Double) {
+        seconds = SpeechTiming(["gap":value]).gap
+        sleeper?.cancel()
+    }
+    func wait(since: ContinuousClock.Instant) async throws {
+        while true {
+            try Task.checkCancellation()
+            let deadline = since.advanced(by: .seconds(seconds))
+            guard deadline > .now else { return }
+            let timer = Task<Void, Never> { try? await Task.sleep(until:deadline, clock:.continuous) }
+            sleeper = timer
+            await withTaskCancellationHandler(operation: { await timer.value }, onCancel: { timer.cancel() })
+        }
+    }
+}
+
 #if os(iOS)
 import AVFoundation
 
@@ -113,7 +225,18 @@ final class KokoroEngine: KokoroOutput {
     private var observers: [NSObjectProtocol] = []
     var interrupted: (() -> Void)?
 
-    init(sampleRate: Int, rate: Double) throws {
+    private var packets: SpeechPackets
+    private var completions: [@MainActor () -> Void] = []
+    private var stopped = false
+    var cursor: Int64? {
+        guard !stopped, node.isPlaying, let timestamp = node.lastRenderTime else { return nil }
+        return node.playerTime(forNodeTime: timestamp)?.sampleTime
+    }
+    func setGap(_ seconds: Double) { packets.setGap(seconds) }
+
+    init(sampleRate: Int, timing: SpeechTiming) throws {
+        let rate = timing.rate
+        packets = SpeechPackets(sampleRate: sampleRate, timing: timing)
         guard let format = AVAudioFormat(standardFormatWithSampleRate: Double(sampleRate), channels: 1)
         else { throw KokoroClip.Invalid.wave }
         self.format = format
@@ -134,15 +257,34 @@ final class KokoroEngine: KokoroOutput {
     }
 
     func enqueue(_ clip: KokoroClip, played: @escaping @MainActor () -> Void) throws {
-        guard Double(clip.sampleRate) == format.sampleRate,
-              let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(clip.samples.count)),
-              let destination = pcm.floatChannelData?[0] else { throw KokoroClip.Invalid.wave }
-        pcm.frameLength = pcm.frameCapacity
-        clip.samples.withUnsafeBufferPointer { source in
-            if let p = source.baseAddress { destination.update(from: p, count: source.count) }
-        }
-        node.scheduleBuffer(pcm, at: nil, options: [], completionCallbackType: .dataPlayedBack) { _ in
-            Task { @MainActor in played() }
+        try packets.append(clip)
+        completions.append(played)
+        try fill()
+    }
+
+    private func fill() throws {
+        while !stopped, let packet = packets.next() {
+            let length = AVAudioFrameCount(packet.count)
+            guard let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: length),
+                  let dest = pcm.floatChannelData?[0] else { throw KokoroClip.Invalid.wave }
+            pcm.frameLength = length
+            if let voice = packet.voice {
+                voice.withUnsafeBufferPointer { buf in
+                    if let p = buf.baseAddress { dest.update(from: p, count: buf.count) }
+                }
+            } else {
+                dest.update(repeating: 0, count: packet.count)
+            }
+            let end = packet.endsSentence, id = packet.id
+            let type: AVAudioPlayerNodeCompletionCallbackType = end ? .dataPlayedBack : .dataConsumed
+            node.scheduleBuffer(pcm, at: nil, options: [], completionCallbackType: type) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, !self.stopped else { return }
+                    self.packets.consumed(id)
+                    if end, !self.completions.isEmpty { self.completions.removeFirst()() }
+                    do { try self.fill() } catch { self.interrupted?() }
+                }
+            }
         }
     }
 
@@ -163,6 +305,8 @@ final class KokoroEngine: KokoroOutput {
     }
 
     func stop() {
+        stopped = true
+        completions.removeAll()
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers.removeAll()
         node.stop()

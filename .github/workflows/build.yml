@@ -61,7 +61,7 @@ jobs:
           test -f "$APP/Info.plist" || { echo "::error::Info.plist missing in app bundle"; exit 1; }
           test -f "$APP/Leksika" || { echo "::error::app binary missing"; exit 1; }
 
-          for file in web/index.html web/grammar.html web/phrases.js web/activity.js web/study.js Kokoro/model.onnx Kokoro/voices.bin Kokoro/tokens.txt; do
+          for file in web/index.html web/grammar.html web/phrases.js web/activity.js web/study.js web/insights.js web/prep-data.js web/prepositions.js web/placement.js web/text-practice.js Kokoro/model.onnx Kokoro/voices.bin Kokoro/tokens.txt; do
             test -s "$APP/$file" || { echo "::error::App resource missing $file"; exit 1; }
           done
 
@@ -82,7 +82,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" Leksika.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Лексика 1.8 · таймеры и Kokoro · сборка $GITHUB_RUN_NUMBER" --notes-file RELEASE.md --latest
+          gh release create "$TAG" Leksika.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Лексика 1.9 · предлоги, диагностика и озвучка · сборка $GITHUB_RUN_NUMBER" --notes-file RELEASE.md --latest
 
       - name: Upload build log
         if: always()

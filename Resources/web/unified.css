@@ -370,3 +370,77 @@ body:has(>header #studyClock) .text .sent{scroll-margin-top:124px}
 .phrase-presets button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;min-height:44px;min-width:45px;padding:5px 7px;flex:1;font-weight:600;font-size:14px}
 .phrase-presets button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .phrase-gap .small{margin-top:8px;line-height:1.45}
+
+/* Short grammar workshops, independent of the selected course level */
+.quickLesson,.ppTopic{box-sizing:border-box;display:flex;align-items:center;text-align:left;width:100%;min-height:56px;gap:12px;padding:13px 15px;border:0;border-radius:var(--r);background:var(--surface);color:var(--ink);font:inherit}
+.quickLesson{border:1px solid var(--line);margin:0}
+.quickLesson b,.ppTopic strong{font-size:16px;line-height:1.28}
+.quickLesson span,.ppTopic small{font-size:14px;color:var(--muted);line-height:1.35}
+.quickLesson span{margin-left:auto;text-align:right}
+.quickLesson i{font:500 24px/1 system-ui;color:var(--accent)}
+.ppTopic{justify-content:space-between;border-radius:0}
+.ppTopic+button{border-top:1px solid var(--line)}
+.ppTopic small{display:block;margin-top:3px}
+.ppTopic .ppHint,.ppKicker,.ppScore{font-size:13px;color:var(--accent);font-weight:650}
+.ppScore{flex:none;font-variant-numeric:tabular-nums}
+.ppGroup{display:grid;gap:6px}
+.ppGroup .stack{overflow:hidden}
+.ppGroup .section-name{margin:0 6px;font-size:15px;letter-spacing:.04em}
+#ppSearch{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;width:100%;min-width:0;min-height:48px;padding:11px 15px}
+.pp,.pp h2,.quickLesson{overflow-wrap:anywhere}
+.panel.pp{padding:16px;gap:13px}
+.pp h2{font-size:20px;line-height:1.24}
+.ppLegend{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ppLegend small{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pp .track{height:6px;margin:0;background:var(--line)}
+.pp .track i{background:var(--accent)}
+.ppChips,.ppActions,.ppOptions{display:flex;flex-flow:row wrap;gap:7px}
+.ppChips button{min-width:51px;flex:auto;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:13px;min-height:42px;padding:7px 12px;font:inherit;font-weight:650}
+.ppChips button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.ppScene{display:block;margin:12px 0;width:100%;max-height:166px;background:#e8f4ec;border-radius:14px;overflow:hidden}
+.pp .ppSentence{font-size:18px;line-height:1.35;margin:5px 0;color:var(--ink)}
+.pp .ppSentence b,.ppQuestion b,.ppExample summary{color:var(--accent)}
+.pp .btn{min-height:45px;padding:10px 12px;margin:0;text-align:center;white-space:normal;line-height:1.3}
+.pp .btn.sm{flex:none;font-size:13px;padding:7px 10px}
+.ppActions button,.ppOptions button{flex:1 1 auto}
+.ppOptions button{font-size:17px}
+.ppQuestion{font-weight:620;font-size:clamp(20px,5.4vw,25px);line-height:1.35;margin-top:8px}
+.ppExample+.ppExample{border-top:1px solid var(--line);padding-top:12px}
+.ppExample summary{font-weight:620;font-size:14px;padding-block:10px;cursor:pointer}
+.ppExample details[open]{margin-bottom:10px}
+.ppFeedback{padding:13px 14px;border:1px solid var(--line);border-radius:14px;display:grid;gap:6px;font-size:15px}
+.pp .ppYes,.pp .ppNo{opacity:1;color:var(--ink)}
+.pp .ppYes{border-color:var(--accent);background:var(--accent-soft)}
+.pp .ppNo{border-color:#c27744;background:color-mix(in srgb,#ef9a52 15%,var(--surface))}
+.ppOptions button:disabled:not(.ppYes,.ppNo){opacity:.62}
+@media(max-width:375px){.panel.pp{padding:13px}.pp h2{font-size:18px}.quickLesson span{font-size:13px}.pp .btn{padding-inline:10px}.quickLesson{gap:7px}}
+
+.study-suggest,.study-pace{box-sizing:border-box;width:100%;margin-top:5px;border-radius:9px;padding:12px 16px;font:inherit;background:var(--shade);color:var(--ink);border:1px solid var(--line);line-height:1.35}
+.study-suggest{display:flex;align-items:center;text-align:left;justify-content:space-between;gap:12px}
+.study-suggest svg{flex:none;color:var(--accent)}
+.study-suggest span,.study-pace{display:grid;gap:4px}
+.study-pace{margin-top:12px;gap:7px;border-radius:16px;font-size:15px}
+.study-suggest small,.study-pace small{font-size:13px;color:var(--muted)}
+.study-suggest small:first-child{color:var(--accent);font-weight:620}
+.recallWindows,.recallSplit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;font-size:14px;font-variant-numeric:tabular-nums}
+.recallWindow{display:grid;gap:6px;padding:12px 10px;border-radius:14px;background:var(--shade)}
+.recallWindow .track{height:5px;background:var(--line)}
+.recallWindow .track i{background:var(--accent)}
+.recallWindow strong{font-size:clamp(20px,5.9vw,28px);line-height:1.15}
+.recallWindow small{color:var(--muted);font-size:12px}
+.recallSplit{grid-template-columns:.7fr .8fr 1.2fr;padding:9px 0;border-bottom:1px solid var(--line)}
+.recallPanel .small{line-height:1.5}
+@media(max-width:380px){.panel.recallPanel{padding:14px}.recallWindow{padding:11px 6px}.recallWindows,.recallSplit{font-size:13px;gap:5px}}
+
+.quickGroup{border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.quickGroup .quickLesson{border:0;border-radius:0}
+.quickGroup .quickLesson+button{border-top:1px solid var(--line)}
+.quickGroup .quickLesson:focus-visible{outline-offset:-3px}
+#levelForm,.levelAnswer{display:grid;gap:11px}
+#levelForm .inp{font-size:18px;min-height:48px;min-width:0}
+.levelGrid{display:grid;gap:6px;grid-template-columns:repeat(6,minmax(0,1fr));font-size:14px}
+.levelGrid div{display:grid;text-align:center;background:var(--bg);color:var(--muted);gap:4px;padding-block:12px;border-radius:12px}
+.levelGrid .passed{background:var(--accent-soft);color:var(--accent)}
+.levelAnswer+.levelAnswer{border-top:1px solid var(--line);padding-top:14px}
+.levelAnswer .ppSentence{margin:0;font-weight:600}
+@media(max-width:375px){.levelGrid{gap:4px;font-size:13px}}

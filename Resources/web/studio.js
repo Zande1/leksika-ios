@@ -5,23 +5,23 @@ const presets={Apple:[],Kokoro:Array.from({length:11},(_,i)=>String(i)),OpenAI:[
 const speakers=['Смешанный','Bella','Nicole','Sarah','Sky','Adam','Michael','Emma','Isabella','George','Lewis']
 const skills={read:'Чтение',recall:'Вспоминание',hear:'На слух',write:'Правописание',talk:'Устный ответ'}
 const settings=()=>({tts:'Apple',ai:'',day:0,month:0,unit:0,perK:0,fx:90,retention:90,gap:0,minutes:90,...LS.get('lx-studio',{})})
-// Prepare only the current grammar answer, locally. Never prefetch paid voices.
-let wantedGrammar=null,preparingGrammar=false
-async function prepareGrammar(lines){
+// Prepare the current answer or the start of the next reader page, locally only.
+let wantedAudio=null,preparingAudio=false
+async function prepareLocal(lines){
   if(!NATIVE)return
   const cfg=settings()
-  wantedGrammar=cfg.tts==='Kokoro'&&lines.length?{cfg,lines:lines.slice(0,3)}:null
-  if(preparingGrammar)return
-  preparingGrammar=true
+  wantedAudio=cfg.tts==='Kokoro'&&lines.length?{cfg,lines:lines.slice(0,3)}:null
+  if(preparingAudio)return
+  preparingAudio=true
   try{
-    while(wantedGrammar){
-      const request=wantedGrammar
+    while(wantedAudio){
+      const request=wantedAudio
       const text=request.lines.shift()
       try{await NB.call('preload',{...request.cfg,text,alternate:!!request.cfg.second&&/^[“"—]/.test(text)},120000)}
       catch{request.lines.length=0}
-      if(wantedGrammar===request&&!request.lines.length)wantedGrammar=null
+      if(wantedAudio===request&&!request.lines.length)wantedAudio=null
     }
-  }finally{preparingGrammar=false}
+  }finally{preparingAudio=false}
 }
 const direct=()=>NATIVE&&!!settings().ai
 const chat=prompt=>NB.call('chatAPI',{...settings(),prompt},80000)
@@ -174,15 +174,16 @@ function home(){
  const totals=Object.keys(skills).map(k=>list.reduce(([a,b],w)=>{const [h,n]=w.skills?.[k]||[0,0];return [a+h,b+n]},[0,0]))
  const ids=[...S.lessons.keys()].filter(id=>S.lessons.get(id)?.text)
  const sorted=ids.map(id=>[id,coverage([id]).pct]).sort((a,b)=>Math.abs(a[1]-97)-Math.abs(b[1]-97))
- show('Практика','<span hidden>'+btn('config','Настройки')+'</span>'+StudyPlan.board()+'<h2>Материал</h2>'+
+ show('Практика','<span hidden>'+btn('config','Настройки')+'</span>'+StudyPlan.board(list)+'<h2>Материал</h2>'+
  (ids.length?select('lesson','Ближе к 97 % знакомых слов — выше',Object.fromEntries(sorted.map(([id,n])=>[id,n+'% · '+S.lessons.get(id).title])),curLesson||sorted[0][0]):'<p>Импортируй текст в библиотеку или создай историю.</p>')+
- '<div class="grid">'+btn('story','История из слов')+btn('adapt','Упростить до A2')+btn('phrase','Сочетания')+btn('offline','Озвучить заранее')+'</div><h2>Навыки</h2><p>Успешные попытки / все ответы. Нажми для тренировки.</p>'+Object.entries(skills).map(([k,l],i)=>'<div class="line">'+btn(k,l)+'<b>'+totals[i].join(' / ')+'</b></div>').join('')+'<p>Аудирование и устная речь включают самооценку.</p>'+btn('trial','Эксперимент · 30 дней'))
+ '<div class="grid">'+btn('story','История из слов')+btn('adapt','Упростить до A2')+btn('phrase','Сочетания')+btn('offline','Озвучить заранее')+'</div><button class="pr-entry" id="lx-preps"><span><b>Английские предлоги</b><small>Схемы, примеры и работа над ошибками</small></span>'+glyph('arrow')+'</button><h2>Навыки</h2><p>Успешные попытки / все ответы. Нажми для тренировки.</p>'+Object.entries(skills).map(([k,l],i)=>'<div class="line">'+btn(k,l)+'<b>'+totals[i].join(' / ')+'</b></div>').join('')+'<p>Аудирование и устная речь включают самооценку.</p>'+btn('trial','Эксперимент · 30 дней'))
  StudyPlan.bindBoard(home)
  if(el('lesson')){
   el('lesson').parentNode.insertAdjacentHTML('afterend','<button class="pr-entry" id="lx-textPractice"><span><b>Упражнения по тексту</b><small id="lx-textNote"></small></span>'+glyph('arrow')+'</button>')
   function refresh(){
    const p=S.prog[el('lesson').value],r=p?.textPractice
-   el('textNote').textContent=r?.queue?.length?'Продолжить · '+(r.i+1)+' из '+r.queue.length:TextPractice.summary(p)||'Пропуски, порядок слов и диктант'
+   const difficult=TextPractice.dueCount(p)
+   el('textNote').textContent=r?.queue?.length?'Продолжить · '+(r.i+1)+' из '+r.queue.length:difficult?'Повторить сложные места · '+difficult:TextPractice.summary(p)||'Пропуски, порядок слов и диктант'
   }
   el('lesson').onchange=refresh;refresh()
   bind('textPractice',()=>practiceText(el('lesson').value))
@@ -194,6 +195,19 @@ function home(){
   const group=el('story').parentNode,more=document.createElement('details')
   more.innerHTML='<summary>В приложении iOS</summary>';group.before(more);more.append(group)
  }
+ bind('focus',()=>{
+  const key=el('focus').dataset.key
+  if(key==='preps'){close();return openWorkshop('preps')}
+  if(key==='text'){
+   const due=ids.map(id=>[id,TextPractice.dueCount(S.prog[id])]).filter(v=>v[1]).sort((a,b)=>b[1]-a[1])
+   return practiceText(due[0]?.[0]||lesson())
+  }
+  if(key==='errors')return drill('recall',true)
+  if(key==='cards'||key==='grammar'){close();return jump(key)}
+  if(key==='hear'&&!list.length)return listen(lesson())
+  if(Object.hasOwn(skills,key))return drill(key)
+ })
+ bind('preps',()=>{close();openWorkshop('preps')})
  bind('plan6',()=>{close();jump('grammar')})
  bind('plan0',()=>{close();jump('cards')})
  bind('plan1',()=>{const id=lesson();close();openLesson(id)})
@@ -273,6 +287,7 @@ function listen(id){
   show('Аудирование','<p>Фраза '+(i+1)+' / '+lines.length+'</p><h2>'+['Слушай без текста','Слушай и повторяй','Снова без текста'][n]+'</h2><p>'+(n===1?esc(line):'Что ты услышал?')+'</p>'+btn('again','▶ Повторить')+(n<2?btn('next','Дальше',true):btn('yes','Понял',true)+btn('no','Вернуться позже'))+controls(),'listen')
   bind('again',()=>speak(line));bind('next',()=>step(n+1));mic(line,'Передай смысл или повтори: '+line)
   for(const flag of [true,false])bind(flag?'yes':'no',()=>{
+   StudyInsights.observe('hear',flag)
    for(const k of new Set((line.match(WORD_RE)||[]).map(norm))){const w=S.words.get(k);if(w)saveWord(mark(w,'hear',flag))}
    if(!flag)retry.push(i)
    if(++i>=lines.length){
@@ -313,7 +328,7 @@ function drill(mode,errors=false){
   mic('',guide[0]+' · '+prompt+' · '+word+' / '+tr);bind('hearIt',()=>speak(word))
   if(k==='hear'||!prompt)speak(word)
   let graded=false
-  function gradeOne(ok){if(graded)return;graded=true;const cur=S.words.get(w.k);if(cur){let changed=mark(cur,category(k),ok);if(mode==='auto')changed.practiceStep=Math.max(0,Math.min(5,step(w)+(ok?1:-1)));saveWord(changed)}next()}
+  function gradeOne(ok){if(graded)return;graded=true;const cur=S.words.get(w.k);if(cur){StudyInsights.observe(category(k),ok);let changed=mark(cur,category(k),ok);if(mode==='auto')changed.practiceStep=Math.max(0,Math.min(5,step(w)+(ok?1:-1)));saveWord(changed)}next()}
   el('answer').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!el('reveal').hidden&&['write','hear','recall','read'].includes(k)){e.preventDefault();el('reveal').click()}}
   bind('reveal',()=>{
    const value=ReaderWords.normalize(el('answer').value),exact=value===ReaderWords.normalize(word)
@@ -345,5 +360,5 @@ function dialogue(){
  })
  speak(lines[0])
 }
-return {settings,direct,chat,home,attach,review,close,config,practiceText,prepareGrammar}
+return {settings,direct,chat,home,attach,review,close,config,practiceText,prepareLocal,prepareGrammar:prepareLocal}
 })()

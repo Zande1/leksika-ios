@@ -47,6 +47,20 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     private var rendering: [URL: Task<Data, Error>] = [:]
     private var job: Task<Void,Never>?
     private var generation = 0
+    let interval = SpeechInterval()
+    private var lastProgress: Double?
+    func setGap(_ seconds: Double) {
+        interval.update(seconds)
+        kokoro?.setGap(interval.seconds)
+    }
+    func advancing() -> Bool {
+        let point: Double
+        if let position = kokoro?.cursor { point = Double(position) }
+        else if let player, player.isPlaying { point = player.currentTime }
+        else { return false }
+        defer { lastProgress = point }
+        return point > 0 && point != lastProgress
+    }
     private var cache: URL { FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("Lessons-v1") }
     private func dates() -> [String] {
         let c = Calendar.current.dateComponents([.year,.month,.day],from:Date())
@@ -147,15 +161,16 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
     func stop() {
         generation += 1
+        lastProgress = nil
         job?.cancel(); job = nil
         kokoro?.stop(); kokoro = nil
         player?.stop(); player = nil
     }
 
-    private func localClip(_ bytes: Data, timing: SpeechTiming, last: Bool) async throws -> KokoroClip {
+    private func localClip(_ bytes: Data) async throws -> KokoroClip {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
-                continuation.resume(with: Result { try KokoroClip(wave: bytes, timing: timing, last: last) })
+                continuation.resume(with: Result { try KokoroClip(wave: bytes, timing: SpeechTiming([:]), last: true) })
             }
         }
     }
@@ -164,6 +179,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
               done: @escaping (Int, Error?) -> Void) {
         stop()
         let token = generation, timing = SpeechTiming(s)
+        interval.update(timing.gap)
         let local = s["tts"] as? String == "Kokoro"
         job = Task {
             var index = 0
@@ -173,12 +189,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                 if token == generation { kokoro = nil; player = nil; job = nil }
             }
             do {
-                var readyAt: ContinuousClock.Instant?
+                var finishedAt: ContinuousClock.Instant?
                 var preparationError: Error?
                 for (i,pair) in items.enumerated() {
                     index = i
                     try Task.checkCancellation()
-                    let last = i == items.count - 1
                     let alternate = (s["second"] as? String ?? "") != "" &&
                         pair.1.trimmingCharacters(in: .whitespaces).first.map { "“\"—".contains($0) } == true
                     if local {
@@ -187,7 +202,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                         do {
                             let bytes = try await audio(pair.1, s, alternate: alternate)
                             try Task.checkCancellation()
-                            clip = try await localClip(bytes, timing: timing, last: last)
+                            clip = try await localClip(bytes)
                         } catch {
                             try Task.checkCancellation()
                             // Play what is already prepared before switching to the fallback voice.
@@ -196,7 +211,8 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                         }
                         try Task.checkCancellation()
                         if stream == nil {
-                            let sink = try KokoroEngine(sampleRate: clip.sampleRate, rate: timing.rate)
+                            let sink = try KokoroEngine(sampleRate: clip.sampleRate, timing: timing)
+                            sink.setGap(interval.seconds)
                             stream = KokoroPlayback(output: sink, rate: timing.rate, onStart: onStart)
                             kokoro = stream
                         }
@@ -217,15 +233,14 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                         try AVAudioSession.sharedInstance().setActive(true)
                     }
                     p.prepareToPlay()
-                    for pass in 0..<timing.passes {
-                        if let deadline = readyAt { try await Task.sleep(until: deadline, clock: .continuous) }
+                    for _ in 0..<timing.passes {
+                        if let finishedAt { try await interval.wait(since: finishedAt) }
                         try Task.checkCancellation()
                         onStart(pair.0)
                         p.currentTime = 0
                         guard p.play() else { throw ServiceError("Не удалось воспроизвести звук") }
                         while p.isPlaying { try await Task.sleep(for: .milliseconds(20)) }
-                        let pause = timing.pause(afterPass: pass, lastSentence: last)
-                        readyAt = pause > 0 ? ContinuousClock.now.advanced(by: .seconds(pause)) : nil
+                        finishedAt = .now
                     }
                 }
                 try await stream?.drain()

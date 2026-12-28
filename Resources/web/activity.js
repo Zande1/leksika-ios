@@ -7,7 +7,7 @@ const StudyActivity=(()=>{
   const pad=n=>String(n).padStart(2,'0')
   return (m>=60?Math.floor(m/60)+':':'')+pad(m%60)+':'+pad(s%60)
  }
- function create({day,credit,write,paint=()=>{},visible=()=>true,roll=()=>{},
+ function create({day,credit,write,paint=()=>{},visible=()=>true,roll=()=>{},probe=()=>{},
   now=()=>Math.floor(performance.now()),wall=()=>Date.now(),
   later=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id)}){
   let key='',state='idle',last=-Infinity,tickAt=now(),realAt=wall(),date=day(realAt)
@@ -59,7 +59,13 @@ const StudyActivity=(()=>{
    tickAt=t;realAt=real
    if(date!==next){date=next;roll(date)}
   }
-  function beat(){timer=null;sample();update()}
+  function beat(){
+   timer=null
+   sample()
+   // Poll only a running, visible session. A background callback can never resume it.
+   if(state==='running'&&foreground()&&now()-last>=8000)probe(key)
+   update()
+  }
   function select(kind=''){
    sample()
    if(kind!==key){

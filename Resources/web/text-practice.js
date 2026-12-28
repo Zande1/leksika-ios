@@ -1,8 +1,9 @@
 // Exercises use the learner's own sentences. The reference is the text, not an
 // automated judgement of whether another sentence would be grammatical.
 const TextPractice=(()=>{
- const names={gap:'Слово в контексте',order:'Порядок слов',dictate:'Диктант',meaning:'Понимание текста'}
+ const names={prep:'Предлоги в тексте',gap:'Слово в контексте',order:'Порядок слов',dictate:'Диктант',meaning:'Понимание текста'}
  const descriptions={
+  prep:'Вспомни предлог в исходной фразе.',
   gap:'Восстанови пропущенное слово или фразу.',
   order:'Собери предложение из перемешанных слов.',
   dictate:'Прослушай фразу и запиши её по-английски.',
@@ -35,8 +36,75 @@ const TextPractice=(()=>{
    (a?'<s>'+esc(a)+'</s> ':'')+(b?'<strong>'+esc(b)+'</strong>':'')+'</span></div>').join('')+
    (rows.length>5?'<small>И ещё отличий · '+(rows.length-5)+'</small>':'')
  }
+ // Limit gaps to common, identifiable contexts. In particular, do not blank the
+ // infinitive marker in "to read" as if it were a preposition.
+ const relation=/\b(in|on|at|to|from|into|onto|through|across|along|under|above|behind|between|near|with|without|for|by|during|before|after|about)\s+(the|an?|this|that|these|those|my|your|our|their|his|her|its|them|him|me|us|you|home|school|work|bed|lunch|dinner|night|noon|midnight|sunset|sunrise|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,4})\b/gi
+ const notes={
+  in:'In часто отмечает пространство внутри границ или период времени.',
+  on:'On может указывать на поверхность, конкретный день или дату.',
+  at:'At часто указывает на точку встречи или момент времени.',
+  to:'Сравни движение к цели (to the door) и положение у неё (at the door).',
+  from:'From часто показывает отправную точку или источник.',
+  into:'Into обычно передаёт движение внутрь, in — положение внутри.',
+  onto:'Onto обычно подчёркивает движение на поверхность.',
+  through:'Through — сквозь что-либо, например through the tunnel.',
+  across:'Across — с одной стороны на другую, например across the street.',
+  along:'Along — вдоль, например along the river.',
+  during:'During указывает, во время какого события что-то происходит.',
+  for:'For может обозначать длительность, цель или получателя.',
+  with:'With может обозначать спутника или инструмент.',
+  by:'By может указывать на автора, способ, место рядом или крайний срок.'
+ }
+ function findPrepositions(line,t){
+  const result=[]
+  for(const [,word,object] of line.matchAll(relation)){
+   const k=word.toLowerCase(),n=object.toLowerCase()
+   if(k==='to'&&['home','work','lunch','dinner','sunset','sunrise'].includes(n))continue
+   if(t.filter(w=>norm(w)===k).length!==1)continue
+   if(!ReaderWords.blanked(line,word)?.includes('___'))continue
+   result.push({word,line,k})
+  }
+  return result
+ }
+ const blank=k=>k==='gap'||k==='prep'
+ function savedErrors(progress){
+  return Array.isArray(progress?.practiceErrors)?progress.practiceErrors.filter(r=>r&&Object.hasOwn(names,r.kind)&&typeof r.line==='string'&&r.line.length<500).slice(-32):[]
+ }
+ const dueNow=r=>r.open||r.due<=today()
+ const dueCount=progress=>savedErrors(progress).filter(dueNow).length
+ const identity=q=>JSON.stringify([q.line,q.k||''])
+ function track(id,kind,q,pass){
+  const history=savedErrors(S.prog[id])
+  const index=history.findIndex(r=>r.kind===kind&&r.line===q.line&&(r.k||'')===(q.k||''))
+  if(pass&&index<0)return
+  const old=index<0?null:history.splice(index,1)[0]
+  const day=today(),ready=old?.last!==day&&old?.due<=day
+  const step=!pass?0:ready?(old?.step||0)+1:old?.step||0
+  if(step<2){
+   const due=pass&&old&&!ready?old.due:today(new Date(dayStart(Date.now(),step?3:1)))
+   history.push({line:q.line,k:q.k||'',kind,open:!pass,last:day,due,step})
+  }
+  setProg(id,{practiceErrors:history})
+ }
+ function reviewSets(progress,pools){
+  const target=new Map(),sets={}
+  for(const r of savedErrors(progress)){
+   if(!dueNow(r)||r.kind==='dictate'&&!audio())continue
+   if(!target.has(r.kind))target.set(r.kind,new Set())
+   target.get(r.kind).add(identity(r))
+  }
+  for(const [kind,wanted] of target){
+   const selected=[]
+   for(const q of pools[kind]){
+    if(wanted.delete(identity(q)))selected.push(q)
+    if(!wanted.size||selected.length===6)break
+   }
+   if(selected.length)sets[kind]=selected
+  }
+  return sets
+ }
  function candidates(lines,meaning=[]){
-  const pool={gap:[],order:[],dictate:[],meaning}
+  const pool={gap:[],prep:[],order:[],dictate:[],meaning}
   const unique=new Set(),byFirst=new Map()
   for(const w of S.words.values())if(w.phrase&&w.k&&w.status!==-1){
    const first=w.k.split(' ')[0]
@@ -52,6 +120,7 @@ const TextPractice=(()=>{
    if(t.length>=3&&t.length<=12&&new Set(t.map(norm)).size>1)pool.order.push({line})
    if(t.length>=2&&t.length<=16&&!/[\d@&%+]/.test(line))pool.dictate.push({line})
    if(t.length<3)continue
+   pool.prep.push(...findPrepositions(line,t))
    const seen=new Set()
    function offer(k,form,w,phrase){
     if(seen.has(k)||statusOf(k)===-1)return
@@ -75,6 +144,15 @@ const TextPractice=(()=>{
  }
  function pick(kind,pool){
   const items=shuffle(pool.slice())
+  if(kind==='prep'){
+   const queue=[],lines=new Set()
+   for(const q of items){
+    if(lines.has(q.line))continue
+    lines.add(q.line);queue.push({...q})
+    if(queue.length>=6)break
+   }
+   return queue
+  }
   if(kind!=='gap')return items.slice(0,6).map(q=>({...q}))
   const queue=[],seen=new Set(),sources=new Set()
   items.sort((a,b)=>b.priority-a.priority)
@@ -125,7 +203,7 @@ const TextPractice=(()=>{
   const valid=p=>p&&Object.hasOwn(names,p.kind)&&Array.isArray(p.queue)&&p.queue.length>0&&p.queue.length<=6&&
     Number.isInteger(p.i)&&p.i>=0&&p.i<p.queue.length&&p.queue.every(q=>q&&typeof q.line==='string'&&q.line.length<500&&
      (p.kind!=='order'||Array.isArray(q.bank)&&q.bank.length<=12)&&
-     (p.kind!=='gap'||typeof q.word==='string'&&typeof q.k==='string')&&
+     (!blank(p.kind)||typeof q.word==='string'&&typeof q.k==='string')&&
      (p.kind!=='meaning'||Array.isArray(q.options)&&q.options.includes(q.answer)))&&Array.isArray(p.results)
   if(!valid(pending)||!Array.isArray(pending.built)||!pending.results.every(r=>r&&typeof r.ok==='boolean')||pending.results.length<pending.i||pending.results.length>pending.i+1)pending=null
   if(pending?.kind==='order'){
@@ -149,15 +227,17 @@ const TextPractice=(()=>{
   }
   function menu(){
    confirm=false
-   const modes=['meaning','gap','order','dictate'].filter(k=>pools[k].length)
+   const repeats=reviewSets(S.prog[id],pools)
+   const modes=['meaning','gap','prep','order','dictate'].filter(k=>pools[k].length)
    const items=modes.map(k=>{
     const disabled=k==='dictate'&&!audio()
-    const n=k==='gap'?Math.min(6,new Set(pools.gap.map(q=>q.k)).size):Math.min(6,pools[k].length)
+    const n=blank(k)?Math.min(6,new Set(pools[k].map(q=>k==='prep'?q.line:q.k)).size):Math.min(6,pools[k].length)
     return '<button class="pr-mode" id="lx-mode-'+k+'" '+(disabled?'disabled':'')+'><span><b>'+names[k]+'</b><small>'+(disabled?'На устройстве недоступна озвучка.':descriptions[k])+'</small></span><strong>'+n+'</strong></button>'
    }).join('')
    const stats=summary(S.prog[id])
    page('По тексту',label+
     (pending?'<div class="pr-resume"><b>'+names[pending.kind]+'</b><small>'+esc(pending.source)+' · '+(pending.i+1)+' из '+pending.queue.length+'</small>'+btn('continue','Продолжить',true)+btn('restart','Завершить досрочно')+'</div>':'')+
+    (!pending&&Object.keys(repeats).length?'<div class="pr-resume"><b>Повторить сложные места</b><small>Без повторного зачёта в общей статистике</small>'+Object.entries(repeats).map(([k,q])=>btn('fix-'+k,names[k]+' · '+q.length)).join('')+'</div>':'')+
     '<h2>Как потренируемся?</h2><div class="pr-modes">'+(items||'<p>Выбери отрывок с английскими предложениями от трёх слов.</p>')+'</div>'+
     '<p class="pr-help" id="lx-warning" role="status">'+(pending?'Сначала закончи начатую тренировку.':'Ответы сверяются с исходным текстом. Регистр и знаки препинания не влияют на результат.')+'</p>'+
     (stats?'<p class="pr-history">За всё время по этому тексту<br><b>'+esc(stats)+'</b></p>':''),back)
@@ -166,6 +246,7 @@ const TextPractice=(()=>{
     if(!confirm){confirm=true;el('restart').textContent='Закончить сейчас';el('warning').textContent='Выполненные задания останутся в статистике. Можно продолжить с этого же места.';return}
     pending=null;save();menu()
    })
+   for(const [kind,list] of Object.entries(repeats))bind('fix-'+kind,()=>start(kind,shuffle(list),true,source))
    for(const kind of modes){
     const b=el('mode-'+kind)
     if(pending){b.disabled=true;continue}
@@ -180,7 +261,7 @@ const TextPractice=(()=>{
    if(p.kind==='order')return p.built.map(n=>q.bank[n]).join(' ')
    return p.value||''
   }
-  function right(p,q){return p.kind==='gap'?q.word:p.kind==='meaning'?q.answer:q.line}
+  function right(p,q){return blank(p.kind)?q.word:p.kind==='meaning'?q.answer:q.line}
   function grade(skip=false){
    const p=pending
    if(!p||p.results.length>p.i)return
@@ -190,7 +271,9 @@ const TextPractice=(()=>{
    if(!skip&&p.kind==='order'&&p.built.length!==q.bank.length){el('warn').textContent='Добавь оставшиеся слова или открой ответ.';return}
    const ok=!skip&&(p.kind==='meaning'?answer===q.answer:!!simplify(answer)&&simplify(answer)===simplify(right(p,q)))
    p.results.push({ok,answer,hint:!!p.hint,skip})
+   track(id,p.kind,q,ok&&!p.hint)
    if(!p.retry){
+    StudyInsights.observe('text',ok&&!p.hint)
     const old=S.prog[id]?.practiceStats||{}
     const stats={attempts:(old.attempts||0)+1,correct:(old.correct||0)+Number(ok&&!p.hint),assisted:(old.assisted||0)+Number(ok&&p.hint)}
     setProg(id,{practiceStats:stats})
@@ -214,7 +297,7 @@ const TextPractice=(()=>{
      (p.kind==='meaning'?'<h2>'+esc(q.answer)+'</h2><p>'+esc(q.why)+'</p>':
        !result.skip&&!result.ok?correction(result.answer,right(p,q)):'')+
      '<p class="pr-line" lang="en">'+(q.word?markCtx(original,q.word):esc(original))+'</p>'+
-     (tr?'<p>'+esc(q.word)+' · '+esc(tr)+'</p>':'')+
+     (p.kind==='prep'?'<p>'+esc(notes[q.k]||'Запомни предлог вместе с соседними словами.')+'</p>':tr?'<p>'+esc(q.word)+' · '+esc(tr)+'</p>':'')+
      (translation?'<p class="pr-translation">'+esc(translation)+'</p>':'')+
      (audio()?btn('hearLine','Слушать фразу'):'')+'</section>'+
      '<div class="pr-actions">'+btn('forward',p.i+1<p.queue.length?'Дальше →':'Показать результат',true)+'</div>'
@@ -248,12 +331,12 @@ const TextPractice=(()=>{
    const order=k==='order',meaning=k==='meaning',dictate=k==='dictate'
    const tr=q.k&&(S.words.get(q.k)?.tr||ReaderWords.get(q.k).tr)
    const title=meaning?q.line:order?'Собери фразу из текста':dictate?'Что ты услышал?':ReaderWords.blanked(q.line,q.word)
-   const lead=meaning?'Выбери один ответ':order?'Нажимай на слова по порядку. Чтобы вернуть слово, нажми на него ещё раз.':dictate?'Прослушай и запиши фразу. Можно слушать несколько раз.':(tr?'Подсказка по смыслу · '+tr:'Вспомни точное слово из текста.')
+   const lead=k==='prep'?'Восстанови предлог из оригинала. Другой вариант может изменить смысл.':meaning?'Выбери один ответ':order?'Нажимай на слова по порядку. Чтобы вернуть слово, нажми на него ещё раз.':dictate?'Прослушай и запиши фразу. Можно слушать несколько раз.':(tr?'Подсказка по смыслу · '+tr:'Вспомни точное слово из текста.')
    const task=meaning?'<div class="pr-options">'+q.options.map((opt,i)=>btn('opt'+i,opt)).join('')+'</div>':
      order?'<div id="lx-made" class="pr-tiles pr-made" aria-live="polite"></div><div id="lx-bank" class="pr-tiles"></div>':
      (dictate?'<div class="pr-actions">'+btn('listen','▶ Слушать')+btn('slow','Медленнее')+'</div>':'')+
      '<label class="pr-field">'+(dictate?'Твой ответ':'Пропущенное слово или фраза')+'<textarea id="lx-entry" lang="en" rows="'+(dictate?3:1)+'" maxlength="320" autocomplete="off" autocapitalize="none" spellcheck="false" autocorrect="off" enterkeyhint="done"></textarea></label>'
-   page(names[k],progress(p)+'<h2 class="pr-question" '+(k==='gap'?'lang="en"':'')+'>'+esc(title)+'</h2><p>'+esc(lead)+'</p>'+
+   page(names[k],progress(p)+'<h2 class="pr-question" '+(blank(k)?'lang="en"':'')+'>'+esc(title)+'</h2><p>'+esc(lead)+'</p>'+
     task+'<div role="status" id="lx-warn"></div><div id="lx-clue" role="status"></div><div class="pr-actions">'+
     (meaning?'':btn('checkText','Проверить',true)+btn('clueBtn','Подсказка'))+btn('skip','Не помню')+'</div>',menu,k==='dictate'?'listen':'exercises')
    if(meaning)q.options.forEach((s,i)=>bind('opt'+i,()=>{p.value=s;grade()}))
@@ -304,5 +387,5 @@ const TextPractice=(()=>{
   }
   menu()
  }
- return {open,tokens,simplify,diff,candidates,pick,summary}
+ return {open,tokens,simplify,diff,candidates,pick,summary,dueCount}
 })()

@@ -54,6 +54,60 @@ struct SpeechTimingTests {
         }
     }
 
+    static func verifyPackets(_ dry: KokoroClip) throws {
+        for rate in [0.5, 0.9, 1.0, 1.7, 2.0] {
+            for gap in [0.0, 0.05, 0.5, 1.0, 5.0] {
+                for twice in [false, true] {
+                    let timing = SpeechTiming(["rate":rate,"gap":gap,"repeat":twice])
+                    var renderer = SpeechPackets(sampleRate: dry.sampleRate, timing: timing)
+                    for _ in 0..<3 { try renderer.append(dry) }
+                    var outstanding: [Int] = [], voice = 0, pauses = 0, lines = 0, offset = 0
+                    repeat {
+                        while let piece = renderer.next() {
+                            if let samples = piece.voice {
+                                precondition(samples.elementsEqual(dry.samples[offset..<(offset+piece.count)]))
+                                offset = (offset + piece.count) % dry.speechFrames
+                                voice += piece.count
+                            } else {
+                                precondition(offset == 0 && voice > 0)
+                                pauses += piece.count
+                            }
+                            if piece.endsSentence { lines += 1 }
+                            outstanding.append(piece.id)
+                        }
+                        if !outstanding.isEmpty { renderer.consumed(outstanding.removeFirst()) }
+                    } while !outstanding.isEmpty
+                    precondition(offset == 0 && lines == 3 && voice == 3 * timing.passes * dry.speechFrames)
+                    precondition(pauses == (3 * timing.passes - 1) * timing.gapFrames(at: dry.sampleRate))
+                }
+            }
+        }
+        let source = try KokoroClip(wave: wav(Array(repeating: Int16(3000), count: 24000)),
+                                    timing: SpeechTiming([:]), last: true)
+        var live = SpeechPackets(sampleRate: 24000, timing: SpeechTiming(["gap":1.0]))
+        for _ in 0..<3 { try live.append(source) }
+        var actual = [0,0,0], index = 0, voiced = 0
+        while let piece = live.next() {
+            if piece.voice != nil { voiced += piece.count }
+            else { actual[index] += piece.count }
+            if piece.id == 1 { live.setGap(0) }
+            if piece.endsSentence {
+                index += 1
+                if index == 2 { live.setGap(0.35) }
+            }
+            live.consumed(piece.id)
+        }
+        precondition(actual == [0,0,8400] && voiced == 72000 && index == 3)
+        var mid = SpeechPackets(sampleRate: 24000, timing: SpeechTiming(["gap":5,"repeat":true]))
+        try mid.append(source)
+        var intervals = 0
+        while let packet = mid.next() {
+            if packet.voice == nil { intervals += packet.count; mid.setGap(0) }
+            mid.consumed(packet.id)
+        }
+        precondition(intervals == 3600, "Only the packet already submitted may finish")
+    }
+
     @MainActor static func main() async throws {
         precondition(SpeechTiming(["gap": "0"]).gap == 0)
         precondition(SpeechTiming(["gap": NSNumber(value: 1)]).gap == 1)
@@ -87,6 +141,21 @@ struct SpeechTimingTests {
                 preconditionFailure("Accepted an invalid clip")
             } catch is KokoroClip.Invalid {}
         }
+        try verifyPackets(short)
+        let interval = SpeechInterval()
+        interval.update(5)
+        let start = ContinuousClock.now
+        let sleep = Task { try await interval.wait(since: start) }
+        await Task.yield()
+        interval.update(0)
+        try await sleep.value
+        precondition(ContinuousClock.now - start < .seconds(2))
+        interval.update(5)
+        let cancelled = Task { try await interval.wait(since: .now) }
+        await Task.yield()
+        cancelled.cancel()
+        do { try await cancelled.value; preconditionFailure("Interval was not cancelled") }
+        catch is CancellationError {}
         let output = FakeOutput()
         var highlights: [Int] = []
         let playback = KokoroPlayback(output: output, rate: 1) { highlights.append($0) }
@@ -124,6 +193,7 @@ struct SpeechTimingTests {
             let bytes = try Data(contentsOf: URL(fileURLWithPath: file))
             try verify(bytes)
             let clip = try KokoroClip(wave: bytes, timing: SpeechTiming([:]), last: true)
+            try verifyPackets(clip)
             let removed = ((bytes.count - 44)/2 - clip.speechFrames) * 1000 / clip.sampleRate
             print("\(file)  \(clip.sampleRate) Hz, saved \(removed) ms")
         }

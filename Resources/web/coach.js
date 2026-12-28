@@ -21,6 +21,21 @@ const Coach=(()=>{
   agree:['Лишний глагол be','В английском agree и depend уже глаголы. Сравни I agree with you и It depends on the price.','rusmist.a'],
   mass:['Неисчисляемые слова','В обычной речи advice, information и furniture не получают множественного числа. Для одного совета подойдёт a piece of advice.','rusmist.b'],
   plural:['Согласование с people','Когда речь о людях, используй people are. Со словом news, наоборот, нужен глагол в единственном числе.','agree.a'],
+  pointTime:['Момент, день или период','Представь календарь. Месяц — in May, один день — on 3 May, точное время — at six. Часть дня без даты обычно требует in, но говорят at night.','prep.a'],
+  bareDate:['Лишний предлог перед датой','Убери on, in или at перед last, next, this и every в обычном указании времени. Сравни on Friday и next Friday.','prep.b'],
+  fixedPlace:['Место или поверхность','At обозначает ориентир, in помещает что-то внутрь, on показывает поверхность. Сравни at the door, in the room и on the wall.','prep.c'],
+  movement:['Где или куда','In the room — уже внутри комнаты. Into the room — пересечь границу и оказаться внутри. Сравни Sit in the car и Get into the car.','prepmov.c'],
+  crossing:['Через или сквозь','У across важны две стороны, как в across the street. Through подчёркивает путь через внутреннее пространство, как в through the tunnel.','prepmov.d'],
+  verbLink:['Предлог после глагола','Проверь, как глагол присоединяет дополнение. Сохраняй короткую связку целиком, например listen to music, wait for a friend или depend on the result.','vprep.a'],
+  directObject:['Глагол без предлога','Сравни talk about a problem и discuss a problem. У discuss, enter и reach дополнение стоит прямо после глагола.','vprep.c'],
+  adjectiveLink:['Предлог после прилагательного','Повтори пару целиком, например good at chess, proud of a friend, interested in art. Смена предлога может изменить смысл. Сравни good at running и good for your health.','vprep.b'],
+  traffic:['Вид транспорта или место','By train отвечает на вопрос «как добрались?». On the train говорит, где ты находишься. Внутри легковой машины — in the car, пешком — on foot.','prepby.a'],
+  limit:['Срок или продолжение','У действия есть крайний срок? Send it by six. Действие продолжается до границы? Wait until six.','timeprep.b'],
+  timely:['По расписанию или вовремя для цели','On time — в назначенное время. In time — достаточно рано, чтобы успеть сделать что-то ещё. Сравни The bus was on time и We got there in time to eat.','timeprep.c'],
+  viaIng:['Форма после предлога','После предлога действие принимает форму на -ing. Сравни I want to meet you и I look forward to meeting you. Во второй фразе to входит в устойчивое сочетание.','vprep.d'],
+  contentOrder:['Порядок слов в косвенном вопросе','Оставь вопросительный порядок только во вводной части. Сравни Where is she? и Do you know where she is?','indq.a'],
+  pastIf:['Условие в прошлом','Для нереализованного условия поставь had + третью форму после if. В результате используй would have + третью форму. If I had known, I would have called.','if3.b'],
+  invert:['Вспомогательный глагол перед подлежащим','После отрицательного оборота в начале предложения вспомогательный глагол уходит перед подлежащим. I have never seen this → Never have I seen this.','invers.a'],
   boundary:['Граница предложений','Проверь границу частей предложения. Сравни It was cold, so we left и It was cold. However, we stayed.','sentb.d']
  }
  const base={goes:'go',has:'have',does:'do',studies:'study',watches:'watch',teaches:'teach',tries:'try',plays:'play',works:'work',likes:'like',lives:'live',speaks:'speak',knows:'know',eats:'eat',drinks:'drink',swims:'swim',runs:'run',wants:'want',drives:'drive',needs:'need',reads:'read',gets:'get',starts:'start',opens:'open',finishes:'finish'}
@@ -30,6 +45,7 @@ const Coach=(()=>{
  function detect(it,given){
   if(!given||!trackable(it))return
   const key=skillKey(it),actual=canon(given),expected=canon(it.ans[0])
+  if(key==='prep.b'&&/^(in|on|at)\b/.test(actual)&&!expected)return 'bareDate'
   if(!actual)return
   if(it.u==='sentb'&&it.ans.some(answer=>actual===canon(answer)))return 'boundary'
   if(key==='rusmist.a'&&/\b(?:am|are|is) (?:agree|depends?)\b/.test(actual))return 'agree'
@@ -40,8 +56,27 @@ const Coach=(()=>{
   let i=0
   while(i<a.length&&a[i]===e[i])i++
   const got=a[i],want=e[i]
+  if(key==='prep.b'&&['in','on','at'].includes(got)&&(!want||['last','next','this','every'].includes(want)))return 'bareDate'
+  if(key==='vprep.c'&&['about','in','to','at','into','on'].includes(got)&&(!want||a[i+1]===want))return 'directObject'
   if(!got||!want)return
   const pair=words=>words.includes(got)&&words.includes(want)
+  if(pair(['in','on','at'])){
+   if(key==='prep.a')return 'pointTime'
+   if(key==='prep.c')return 'fixedPlace'
+   if(key==='timeprep.c')return 'timely'
+  }
+  if(it.u==='prepmov'&&pair(['in','into']))return 'movement'
+  if(it.u==='prepmov'&&pair(['through','across']))return 'crossing'
+  if(key==='timeprep.b'&&pair(['by','until','till']))return 'limit'
+  if(key==='prepby.a'&&pair(['by','on','in','at','with']))return 'traffic'
+  if(['vprep.d','vprep3.d','prepc1.d','cprep.d'].includes(key)&&/ing$/.test(want)&&!got.endsWith('ing'))return 'viaIng'
+  if(pair(['in','on','at','of','to','for','from','with','about','after','by'])){
+   if(key==='vprep.b'||it.u==='adjprep')return 'adjectiveLink'
+   if(key==='vprep.a'||it.u==='vprep2'||it.u==='vprep3')return 'verbLink'
+  }
+  if(it.u==='indq'&&/^(is|are|was|were|do|does|did|can|will|have|has)$/.test(got)&&!actual.startsWith('do you know'))return 'contentOrder'
+  if(it.u==='if3'&&got==='would'&&want==='had')return 'pastIf'
+  if(['invers','invers2'].includes(it.u)&&/^(i|we|you|he|she|they|it)$/.test(got)&&/^(is|are|have|has|had|does|did|do|should|can|will)$/.test(want))return 'invert'
   if(['be1','be2','pc1','pc2'].includes(it.u)&&pair(['am','is','are']))return 'be'
   if(pair(['was','were'])&&['was','past2','pastc'].includes(it.u))return 'was'
   if(['ps2','ps3'].includes(it.u)&&pair(['do','does']))return 'does'
@@ -82,6 +117,7 @@ const Coach=(()=>{
   const match=(code,re,fix)=>{
    const m=text.match(re)
    if(!m||hits.some(h=>h.code===code))return
+   if(code==='bareDate'&&/\b(depends?|relies|rely) $/i.test(text.slice(0,m.index)))return
    let suggestion=fix(...m.slice(1).map(x=>x?.toLowerCase()))
    if(/^[A-Z]/.test(m[0]))suggestion=suggestion[0].toUpperCase()+suggestion.slice(1)
    hits.push({code,part:m[0],fix:suggestion})
@@ -113,6 +149,15 @@ const Coach=(()=>{
   match('have',perfectHas,(p,v)=>(p==='i'?'I':p)+' have '+v)
   match('was',/^(we|you|they) was\b/im,p=>p+' were')
   match('start',/\b(have|has) (lived|worked|studied) (here|there) for ((?:19|20)\d{2})\b/i,(aux,v,p,y)=>aux+' '+v+' '+p+' since '+y)
+  // The learner can accept or dismiss each suggestion before saving.
+  match('pointTime',/\b(?:on|at) (the (?:morning|evening|afternoon))(?=[ \t]*(?:$|[.?!,]))/im,x=>'in '+x)
+  match('bareDate',/\b(?:in|on|at) ((?:last|next|this|every) (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|month|year|summer|winter))(?=[ \t]*(?:$|[.?!,]))/im,x=>x.replace(/\b([a-z])([a-z]+day)$/,(m,a,b)=>a.toUpperCase()+b))
+  match('verbLink',/\b(depends?|depended|depending) (?:from|of) ((?:the|my|your|our|their|his|her) (?:weather|price|cost|answer|schedule|result|results|decision|plan))\b/i,(v,x)=>v+' on '+x)
+  match('verbLink',/\b(listen|listens|listened|listening) (music|the radio|my favourite song|my favorite song)(?=[ \t]*(?:$|[.?!,]|\b(?:every|at|on|in|while|and)\b))/im,(v,x)=>v+' to '+x)
+  match('adjectiveLink',/\binterested (?:on|at|for) (music|art|history|learning|studying|reading|science)\b/i,x=>'interested in '+x)
+  match('directObject',/\b(discuss|discussed|discusses|discussing) about (the|my|your|our|their|this|that|a) (problem|issue|plan|idea|project|schedule|question|matter|results)\b/i,(v,x,n)=>v+' '+x+' '+n)
+  match('traffic',/\b(go|went|travel|travelled|traveled|come|came) by foot(?=[ \t]*(?:$|[.?!,]|\b(?:to|from|every)\b))/im,v=>v+' on foot')
+  match('viaIng',/\b(look|looks|looking|looked) forward to (meet|see|visit|hear|work|travel|speak|join) (you|them|him|her|us|with|from|again|there)\b/i,(v,act,x)=>v+' forward to '+(act==='travel'?'travelling':act+'ing')+' '+x)
   return hits
  }
  function explain(code){
