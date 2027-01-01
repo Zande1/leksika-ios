@@ -1,3 +1,4 @@
+import CryptoKit
 import UIKit
 import WebKit
 import AVFoundation
@@ -116,6 +117,27 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
                             reply(id,true,result)
                         }
                     } catch { reply(id,false,["message":error.localizedDescription]) }
+                }
+            }
+        case "bookDigest", "bookFiles":
+            guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.host == "local",
+                  message.frameInfo.request.url?.scheme == "app",
+                  let text = data["text"] as? String else { break }
+            let revision = data["revision"] as? String ?? ""
+            let write = data["write"] as? Bool ?? false
+            BookFiles.queue.async { [weak self] in
+                do {
+                    let result: String
+                    if type == "bookDigest" {
+                        result = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+                    } else {
+                        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                        result = try BookFiles.process(root: root.appendingPathComponent("BookCache-v1"),
+                                                       revision: revision, json: text, write: write)
+                    }
+                    Task { @MainActor in self?.reply(id, true, result) }
+                } catch {
+                    Task { @MainActor in self?.reply(id, false, ["message": "Кэш книги недоступен"]) }
                 }
             }
         case "load":

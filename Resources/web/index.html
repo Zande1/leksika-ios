@@ -419,7 +419,7 @@ details.how summary{cursor:pointer;font-weight:600}
 <div id="lxNotice" role="status" aria-live="polite" aria-atomic="true" style="position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
 <div class="toast" id="toast" hidden></div>
 
-<link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="unified.css"><script src="ai-fold.js"></script><script src="demo.js"></script><script src="reader.js"></script><script src="glossary.js"></script><script src="word-review.js"></script><script src="lexicon.js"></script><script src="stories.js"></script><script src="text-practice.js"></script><script src="fsrs.js"></script><script src="phrases.js"></script><script src="activity.js"></script><script src="practice-focus.js"></script><script src="insights.js"></script><script src="study.js"></script><script src="studio.js"></script><script>
+<link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="unified.css"><script src="ai-fold.js"></script><script src="demo.js"></script><script src="reader.js"></script><script src="glossary.js"></script><script src="book-review.js"></script><script src="book-cache.js"></script><script src="book-tools.js"></script><script src="word-review.js"></script><script src="lexicon.js"></script><script src="stories.js"></script><script src="text-practice.js"></script><script src="fsrs.js"></script><script src="phrases.js"></script><script src="activity.js"></script><script src="practice-focus.js"></script><script src="insights.js"></script><script src="study.js"></script><script src="studio.js"></script><script>
 "use strict";
 /* ================= helpers ================= */
 const $=(s,r=document)=>r.querySelector(s);
@@ -1397,7 +1397,7 @@ function dashboard(queue=dueKeys()){
  $('#prefs').onclick=()=>jump('settings')
  const row=(icon,title,sub,route)=>'<button class="hub-row" data-route="'+route+'"><i>'+glyph(icon)+'</i><span><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></span>'+glyph('arrow')+'</button>'
  const progress=lesson?readPct(curLesson):0
- v.innerHTML='<div class="eyebrow">'+esc(new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}))+' · Лексика 2.0.1</div>'+
+ v.innerHTML='<div class="eyebrow">'+esc(new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}))+' · Лексика 1.9</div>'+
  '<button class="focus-card" id="resume"><small>'+(lesson?'Чтение · '+progress+'%'+(r.rsec?' · сегодня '+StudyActivity.time(r.rsec*1000):''):'Библиотека')+'</small><strong>'+esc(lesson?.title||'Выбери текст')+'</strong><span>'+(lesson?(progress===100?'Открыть снова':progress||S.prog[curLesson]?.pos?'Продолжить':'Читать'):'К текстам')+glyph('arrow')+'</span></button>'+
  '<h2 class="section-name">Занятия</h2><div class="stack">'+
  row('grammar','Грамматика',info.title||'Курс от A1 до C2','grammar')+
@@ -1728,6 +1728,7 @@ function renderBook(){
       <span class="p">${r.pct}%</span></button>${bookEdit?`<span class="chap-ed"><button class="btn ghost sm" data-up="${r.i}" aria-label="Выше" ${r.i?'':'disabled'}>↑</button><button class="btn ghost sm" data-down="${r.i}" aria-label="Ниже" ${r.i<rows.length-1?'':'disabled'}>↓</button><button class="btn ghost sm danger" data-delch="${esc(r.id)}">${delArm===r.id?'Точно?':'Удалить'}</button></span>`:''}</div>`).join('')+`</div>`;
   $('#view').innerHTML=h;
   $('#bkBack').onclick=()=>{location.hash='library'};
+  BookTools.mount(b)
   $('#bkCont').onclick=()=>{if(nx)openLesson(nx)};
   $('#bkAdd').onclick=()=>{bookForm=!bookForm;bookEdit=false;renderView();const t=$('#bkTitle');if(t){t.scrollIntoView({block:'center'});t.focus()}};
   $('#bkEdit').onclick=()=>{bookEdit=!bookEdit;bookForm=false;delArm=null;renderView()};
@@ -2038,6 +2039,7 @@ async function translateLine(text,signal){
   return r.text.trim()
 }
 function renderReader(){
+  BookTools.prepare(curLesson)
   const heldPage=reading?.settingsPage
   if(heldPage==null)stopReading()
   else delete reading.settingsPage
@@ -2253,7 +2255,17 @@ function wordEntry(word){
   if(old)old.tabIndex=-1
   word.tabIndex=0
 }
-function openRange(i,j){wordEntry(spans[i]);const r=rangeInfo(i,j);openSheet(r.k,r.disp,r.ctx,r.si,r.phrase,r.ph,r.range)}
+let tapId=0
+function openRange(i,j){
+ const word=spans[i],token=++tapId
+ wordEntry(word)
+ const r=rangeInfo(i,j)
+ function show(translations){
+  if(token===tapId&&word.isConnected&&word===spans[i])openSheet(r.k,r.disp,r.ctx,r.si,r.phrase,r.ph,r.range,translations)
+ }
+ if(i===j)BookTools.lookup(pages[pageIdx].from+i,r.k,show)
+ else show()
+}
 function attachSelection(box){
   box.addEventListener('focusin',e=>{
     const word=e.target.closest('.w')
@@ -2433,7 +2445,8 @@ function setupSenses(s){
     select(S.words.get(k))
   }
 }
-function openSheet(k,display,ctx,si,isPhrase,phList,range){
+function openSheet(k,display,ctx,si,isPhrase,phList,range,translations){
+  tapId++
   if(!k)return;
   if(sheet)closeSheet();
   if(!isPhrase&&(range||!S.words.has(k)))k=senseAt(k,ctx)
@@ -2444,10 +2457,11 @@ function openSheet(k,display,ctx,si,isPhrase,phList,range){
   const cached=wordAnswers().find(r=>r.key===key)
   if(AiFold.has(cached?.answer))sheet.explain=cached.answer
   if(Array.isArray(cached?.qa))sheet.qa=cached.qa.filter(x=>AiFold.has(x?.q)&&AiFold.has(x.a))
-  if(!w&&!sheet.lookup&&canTr())fetchLookup();
+  if(translations)sheet.bookTranslations=translations;
+  else if(!w&&!sheet.lookup&&canTr())fetchLookup();
   else if(!w&&statusOf(k)===0)createLingq(sheet.lookup||{});
   buildSheet();paintWords();
-  if(!reading?.paused&&LS.get('lx-autospeak',true))speak(sheet.display);
+  if(!translations&&!reading?.paused&&LS.get('lx-autospeak',true))speak(sheet.display);
 }
 function newSenseKey(base){return base+'#'+Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('')}
 function initialWord(s,extra){
@@ -2580,7 +2594,8 @@ function buildSheet(){
     button.setAttribute('aria-describedby','wordAudioNote')
     wordAudioNote(hint)
   }
-  setupSenses(s)
+  if(s.bookTranslations)BookTools.fill(s)
+  else setupSenses(s)
   sh.addEventListener('click',onSheetClick);
   sh.addEventListener('cancel',e=>{e.preventDefault();closeSheet()})
   sh.addEventListener('click',e=>{
