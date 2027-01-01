@@ -52,7 +52,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
                 if player.play() { return }
             } catch {}
             if !Task.isCancelled, readerQueue == queue, services.readerPaused {
-                web?.evaluateJavaScript("if(window.__spk?.wordFailed) window.__spk.wordFailed(\(queue))")
+                web?.evaluateJavaScript("if(window.__spk?.wordFailed) window.__spk.wordFailed(\(queue))", completionHandler: nil)
             }
         }
     }
