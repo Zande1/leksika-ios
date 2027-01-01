@@ -1397,7 +1397,7 @@ function dashboard(queue=dueKeys()){
  $('#prefs').onclick=()=>jump('settings')
  const row=(icon,title,sub,route)=>'<button class="hub-row" data-route="'+route+'"><i>'+glyph(icon)+'</i><span><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></span>'+glyph('arrow')+'</button>'
  const progress=lesson?readPct(curLesson):0
- v.innerHTML='<div class="eyebrow">'+esc(new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}))+' · Лексика 1.9</div>'+
+ v.innerHTML='<div class="eyebrow">'+esc(new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}))+' · Лексика 2.0.2</div>'+
  '<button class="focus-card" id="resume"><small>'+(lesson?'Чтение · '+progress+'%'+(r.rsec?' · сегодня '+StudyActivity.time(r.rsec*1000):''):'Библиотека')+'</small><strong>'+esc(lesson?.title||'Выбери текст')+'</strong><span>'+(lesson?(progress===100?'Открыть снова':progress||S.prog[curLesson]?.pos?'Продолжить':'Читать'):'К текстам')+glyph('arrow')+'</span></button>'+
  '<h2 class="section-name">Занятия</h2><div class="stack">'+
  row('grammar','Грамматика',info.title||'Курс от A1 до C2','grammar')+
