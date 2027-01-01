@@ -53,21 +53,22 @@ function bind(id,action){
  const node=el(id);if(!node)return
  node.onclick=async()=>{node.disabled=true;try{await action()}catch(e){toast(e?.message||askErr(e)||'Не удалось выполнить действие')}finally{node.disabled=false}}
 }
-function close(replacing=false){
- stop=true;run++;spkTok++
+function close(replacing=false,hold=reading?.settingsPage!=null){
+ stop=true;run++;if(!hold)spkTok++
  if(view==='read')practiceLabel()
  if(recording&&NATIVE){NB.post('recStop',{});recording=false}
- if(NATIVE)NB.post('stop');else window.speechSynthesis?.cancel();panel?.remove();panel=null
+ if(!hold){if(NATIVE)NB.post('stop');else window.speechSynthesis?.cancel()}panel?.remove();panel=null
  if(replacing!==true)StudyPlan.sync()
 }
 function show(title,html,activity=''){
  if(panel)close(true)
- stopReading();stop=false
+ if(reading?.settingsPage==null||view!=='settings')stopReading()
+ stop=false
  panel=document.createElement('section');panel.id='lx-studio';panel.dataset.keepAi='';panel.dataset.activity=activity
- panel.innerHTML='<header>'+btn('back','‹ Назад')+'<b>'+esc(title)+'</b>'+btn('exit','Закрыть')+'</header><main>'+html+'</main>'
+ panel.innerHTML='<header>'+btn('back','‹ Назад')+'<b role="heading" aria-level="1" tabindex="-1" id="lx-heading">'+esc(title)+'</b>'+btn('exit','Закрыть')+'</header><main>'+html+'</main>'
  document.body.append(panel);StudyPlan.sync()
  const main=title==='Практика',prefs=view==='settings'
- if(main){el('back').hidden=true;el('exit').textContent='Настройки'}
+ if(main){el('heading').focus({preventScroll:true});el('back').hidden=true;el('exit').textContent='Настройки'}
  bind('exit',()=>{if(main)return config();close();if(view==='practice')jump('today')})
  bind('back',()=>prefs?close():home())
 }
@@ -166,8 +167,91 @@ function trial(){
  }
 }
 
-function practiceText(id,selection){
- return TextPractice.open(id,selection,{show,el,btn,bind,close,home,mark})
+function practiceText(id,selection,shortcut){
+ return TextPractice.open(id,selection,{show,el,btn,bind,close,home,mark,shortcut})
+}
+function rolePractice(){
+ const roles=[
+  ['Запись к врачу','Ты звонишь в клинику. Попроси записать тебя к врачу на пятницу после обеда.',
+   'Could I see a doctor on Friday afternoon?', 'Do you have any appointments with a doctor on Friday afternoon?',
+   'Понятно, что нужна запись к врачу? Указаны и пятница, и вторая половина дня?'],
+  ['Уточнить адрес','Курьер продиктовал адрес пункта выдачи. Улицу ты расслышал, а номер дома нет. Попроси повторить только номер.',
+   'I got the street name. Could you repeat the building number, please?', 'Sorry, what was the building number again?',
+   'Курьер поймёт, какую часть адреса повторить? Просьба звучит вежливо?'],
+  ['Проблема на работе','Ты не можешь открыть файл с расписанием. Объясни это коллеге и попроси прислать расписание в виде фото.',
+   'I can’t open the schedule. Could you send me a photo of it?', 'The file won’t open. Can you send me a picture of the schedule instead?',
+   'Коллега поймёт, что не открывается и в каком виде прислать расписание?'],
+  ['Помощь на вокзале','Твой поезд уходит с платформы 6. У тебя тяжёлый чемодан. Попроси сотрудника показать, где лифт к этой платформе.',
+   'Excuse me, where’s the lift to platform six?', 'Could you show me the way to the elevator for platform six?',
+   'Сотрудник поймёт, что нужен именно лифт и к какой платформе? Про чемодан говорить необязательно.'],
+  ['Связный ответ · Ошибка в приглашении','Скажи коллеге 3–5 связанных предложений. В приглашении на встречу ты указал зал 12 вместо зала 20. Встреча через полчаса. Объясни, чем это грозит и как ты исправишь ошибку.',
+   'I put room twelve in the invitation, but we’re meeting in room twenty. People might go to the wrong room. We only have half an hour, so I’ll send everyone a quick message now.',
+   'The meeting starts in half an hour. I told everyone to go to room twelve instead of room twenty. Some people might miss the start. I’ll put a sign on the door of room twelve to show them where to go.',
+   'Коллега поймёт, какой зал указан по ошибке и куда нужно идти? Ты связал риск с конкретным действием, которое успеешь выполнить за полчаса?'],
+  ['Связный ответ · Где поговорить','Ты давно не видел друга и хочешь спокойно поговорить. В парке тихо, но прохладно. В кафе тепло, но обычно шумно. В 3–5 связанных предложениях предложи место, объясни выбор и учти один минус.',
+   'Let’s meet in the park. We haven’t seen each other for ages, and I’d love to catch up. It’s a bit cold outside, but at least we’ll be able to hear each other.',
+   'I’d rather go to the café because it’s warm. I know it can get noisy there. We could go early and find a quiet corner so we can talk.',
+   'Друг поймёт, что ты предлагаешь и почему? Ты учёл, что может помешать разговору, и объяснил, почему всё же выбираешь это место?']
+ ]
+ const followUps=[
+  ['Would three o’clock work for you?', 'В три ты ещё на работе. Попроси время после четырёх.',
+   'I’m still at work at three. Is there anything after four?', 'Three is too early for me. Could I come in after four?',
+   'Понятно, что три часа не подходят и нужна запись после четырёх?'],
+  ['It’s number fourteen. Would you like me to text you the address?', 'Согласись и попроси прислать ещё и код двери.',
+   'Yes, please. Could you send me the door code too?', 'That would be great. Can you include the door code?',
+   'Ты согласился получить адрес по SMS и попросил добавить код двери?'],
+  ['Do you need the whole week or just one day?', 'Тебе нужно расписание только на субботу. Уточни это и поблагодари.',
+   'Just Saturday, please. Thanks!', 'I only need Saturday’s schedule. Thank you!',
+   'Коллега поймёт, что нужна только суббота? Ты поблагодарил за помощь?'],
+  ['Would you like a hand with your suitcase?', 'Прими предложение и попроси помочь донести чемодан до лифта.',
+   'Yes, please. Could you carry it to the lift?', 'Thanks! Can you help me get it to the elevator?',
+   'Ты принял помощь и указал, до какого места нужно донести чемодан?'],
+  ['How can we avoid this next time?', 'Предложи одну проверку перед отправкой следующего приглашения. Кто её сделает?',
+   'I’ll check the room number against the booking before I send the invitation.',
+   'Could you double-check the room number for me before I send it?',
+   'Ты предложил способ предупредить ошибку в следующий раз? Ясно, кто проверит номер зала и когда?'],
+  ['What if we can’t find a seat there?', 'Предложи конкретный запасной вариант и объясни, как вы сможете спокойно поговорить.',
+   'We could go for a walk by the river. It’s usually quiet there.',
+   'Let’s go back to my place. We can talk over tea without any noise.',
+   'Твой запасной вариант отличается от первого? Друг поймёт, где вы сможете поговорить и почему там будет удобно?']
+ ]
+ let second=false
+ const canPlay=!NATIVE||['Apple','Kokoro'].includes(settings().tts)
+ show('Скажи вслух',select('role','Выбери ситуацию',roles.map(r=>r[0]),'0')+
+  '<p>Скажи по-английски своими словами. Не спеши, ограничения по времени нет. Без записи и баллов.</p><div id="lx-partner"></div><h2 tabindex="-1" id="lx-situation"></h2>'+
+  btn('compareRole','Сверить после ответа',true)+'<div id="lx-roleResult"></div>'+btn('skipRole','Пропустить вопрос и сменить ситуацию'))
+ const choice=el('role'),result=el('roleResult'),compare=el('compareRole')
+ function reset(follow=false){
+  second=follow
+  if(result.childElementCount||el('partner').childElementCount){
+   spkTok++
+   if(NATIVE)NB.post('stop');else window.speechSynthesis?.cancel()
+  }
+  result.replaceChildren()
+  compare.hidden=false
+  const [question,goal]=followUps[choice.value]
+  el('partner').innerHTML=second?'<b>Вопрос по сценарию</b><p tabindex="-1" lang="en">'+esc(question)+'</p>'+(canPlay?btn('playPartner','Слушать вопрос'):''):''
+  bind('playPartner',()=>speak(question))
+  el('skipRole').hidden=!second
+  el('situation').textContent=second?goal:roles[choice.value][1]
+ }
+ choice.onchange=()=>reset()
+ function next(){choice.selectedIndex=(choice.selectedIndex+1)%roles.length;reset();choice.focus()}
+ bind('skipRole',next)
+ reset()
+ bind('compareRole',()=>{
+  const [,,a,b,check]=(second?followUps:roles)[choice.value]
+  el('skipRole').hidden=true
+  compare.hidden=true
+  result.innerHTML='<h2 tabindex="-1">Проверь смысл</h2><p>'+esc(check)+'</p>'+(second?'':btn('continueRole','Продолжить диалог · по желанию'))+'<b>Два возможных ответа</b>'+
+   [a,b].map((line,i)=>'<p lang="en">'+esc(line)+'</p>'+(canPlay?btn('roleAudio'+i,'Слушать вариант '+(i+1)):'')).join('')+
+   '<p>Другие формулировки тоже подходят. Попробуй ещё раз без образца.</p>'+btn('retryRole','Сказать ещё раз',true)+btn('nextRole','Другая ситуация')
+  result.querySelector('h2').focus()
+  for(const [i,line] of [a,b].entries())bind('roleAudio'+i,()=>speak(line))
+  bind('continueRole',()=>{reset(true);el('partner').querySelector('p').focus()})
+  bind('retryRole',()=>{reset(second);el('situation').focus()})
+  bind('nextRole',next)
+ })
 }
 function home(){
  const list=words()
@@ -176,7 +260,30 @@ function home(){
  const sorted=ids.map(id=>[id,coverage([id]).pct]).sort((a,b)=>Math.abs(a[1]-97)-Math.abs(b[1]-97))
  show('Практика','<span hidden>'+btn('config','Настройки')+'</span>'+StudyPlan.board(list)+'<h2>Материал</h2>'+
  (ids.length?select('lesson','Ближе к 97 % знакомых слов — выше',Object.fromEntries(sorted.map(([id,n])=>[id,n+'% · '+S.lessons.get(id).title])),curLesson||sorted[0][0]):'<p>Импортируй текст в библиотеку или создай историю.</p>')+
- '<div class="grid">'+btn('story','История из слов')+btn('adapt','Упростить до A2')+btn('phrase','Сочетания')+btn('offline','Озвучить заранее')+'</div><button class="pr-entry" id="lx-preps"><span><b>Английские предлоги</b><small>Схемы, примеры и работа над ошибками</small></span>'+glyph('arrow')+'</button><h2>Навыки</h2><p>Успешные попытки / все ответы. Нажми для тренировки.</p>'+Object.entries(skills).map(([k,l],i)=>'<div class="line">'+btn(k,l)+'<b>'+totals[i].join(' / ')+'</b></div>').join('')+'<p>Аудирование и устная речь включают самооценку.</p>'+btn('trial','Эксперимент · 30 дней'))
+ '<div class="grid">'+btn('story','История из слов')+btn('adapt','Упростить до A2')+btn('phrase','Сочетания')+btn('offline','Озвучить заранее')+'</div><button class="pr-entry" id="lx-preps"><span><b>Английские предлоги</b><small>Схемы, примеры и работа над ошибками</small></span>'+glyph('arrow')+'</button><h2>Навыки</h2><p>Успешные попытки / все ответы. Нажми для тренировки.</p>'+Object.entries(skills).map(([k,l],i)=>'<div class="line">'+btn(k,l)+'<b>'+totals[i].join(' / ')+'</b></div>').join('')+'<p>Вспоминание, аудирование и устная речь включают самооценку. Выбор английского ответа из списка сюда не входит.</p>'+btn('trial','Эксперимент · 30 дней'))
+ const due=gramInfo()?.due
+ if(due&&el('plan6'))el('plan6').querySelector('b').textContent='Грамматика · к повторению '+due
+ const stories=ids.filter(id=>StoryShelf.forText(S.lessons.get(id).text)?.questions.length)
+ const unfinished=stories.find(id=>{
+  const key='lx-reading-recall:'+id+':'+StoryShelf.forText(S.lessons.get(id).text).slug
+  try{return localStorage.getItem(key)||sessionStorage.getItem(key)}catch{return false}
+ })
+ const nextAudio=TextPractice.nextListening()
+ const quick=document.createElement('section')
+ quick.className='practice-shortcuts'
+ quick.innerHTML='<b>По желанию · без долга</b><div class="grid">'+
+  (stories.length?btn('quickRead',unfinished?'Продолжить · Своими словами':'Своими словами'):'')+btn('quickHear',nextAudio?'Понять на слух · '+nextAudio.level:'На слух · повтор')+
+  btn('quickWrite','Письмо')+btn('roles','Скажи вслух')+'</div><small>На слух учитывается первый выбор ответа. Остальное — самопроверка.</small>'
+ const rows=el('plan').querySelector('.study-list')
+ rows.before(quick)
+ if(due&&el('plan6'))quick.before(el('plan6'))
+ bind('roles',rolePractice)
+ bind('quickWrite',()=>{close();openWorkshop('message')})
+ for(const button of el('plan').querySelectorAll('[data-listen]')){
+  button.onclick=()=>practiceText(null,null,{listen:button.dataset.listen})
+ }
+ bind('quickHear',()=>practiceText(lesson(),null,nextAudio?{listen:nextAudio.id}:ids.length?'messages':{listen:'key'}))
+ bind('quickRead',()=>practiceText(unfinished||(stories.includes(lesson())?lesson():stories[0]),null,'recall'))
  StudyPlan.bindBoard(home)
  if(el('lesson')){
   el('lesson').parentNode.insertAdjacentHTML('afterend','<button class="pr-entry" id="lx-textPractice"><span><b>Упражнения по тексту</b><small id="lx-textNote"></small></span>'+glyph('arrow')+'</button>')
@@ -197,7 +304,7 @@ function home(){
  }
  bind('focus',()=>{
   const key=el('focus').dataset.key
-  if(key==='preps'){close();return openWorkshop('preps')}
+  if(['clinic','preps','level'].includes(key)){close();return openWorkshop(key==='preps'?'prepReview':key)}
   if(key==='text'){
    const due=ids.map(id=>[id,TextPractice.dueCount(S.prog[id])]).filter(v=>v[1]).sort((a,b)=>b[1]-a[1])
    return practiceText(due[0]?.[0]||lesson())
@@ -208,7 +315,7 @@ function home(){
   if(Object.hasOwn(skills,key))return drill(key)
  })
  bind('preps',()=>{close();openWorkshop('preps')})
- bind('plan6',()=>{close();jump('grammar')})
+ bind('plan6',()=>{close();openWorkshop('reviewPlan')})
  bind('plan0',()=>{close();jump('cards')})
  bind('plan1',()=>{const id=lesson();close();openLesson(id)})
  bind('plan2',()=>listen(lesson()))
@@ -281,18 +388,18 @@ function mic(target,task){
 function listen(id){
  const lines=sentences(id)
  if(!lines.length)throw Error('Текст пуст')
- let i=0,retry=[]
+ let i=0,retry=[],revisiting=false
  function step(n){
   const line=lines[i]
   show('Аудирование','<p>Фраза '+(i+1)+' / '+lines.length+'</p><h2>'+['Слушай без текста','Слушай и повторяй','Снова без текста'][n]+'</h2><p>'+(n===1?esc(line):'Что ты услышал?')+'</p>'+btn('again','▶ Повторить')+(n<2?btn('next','Дальше',true):btn('yes','Понял',true)+btn('no','Вернуться позже'))+controls(),'listen')
   bind('again',()=>speak(line));bind('next',()=>step(n+1));mic(line,'Передай смысл или повтори: '+line)
   for(const flag of [true,false])bind(flag?'yes':'no',()=>{
-   StudyInsights.observe('hear',flag)
+   if(!revisiting)StudyInsights.observe('hear',flag)
    for(const k of new Set((line.match(WORD_RE)||[]).map(norm))){const w=S.words.get(k);if(w)saveWord(mark(w,'hear',flag))}
    if(!flag)retry.push(i)
    if(++i>=lines.length){
     if(!retry.length){home();return}
-    const again=retry.map(j=>lines[j]);lines.splice(0,lines.length,...again);retry=[];i=0
+    const again=retry.map(j=>lines[j]);lines.splice(0,lines.length,...again);retry=[];i=0;revisiting=true
    }
    step(0)
   })
@@ -315,7 +422,7 @@ function drill(mode,errors=false){
   const k=skill(w),word=w.w||w.k,tr=w.tr||'',ctx=w.ctx||'',masked=ReaderWords.blanked(ctx,word)
   const gap=masked||tr
   const guide={read:['Переведи на русский','Перевод на русском'],recall:['Вспомни английское слово','Ответ на английском'],write:[!masked?'Напиши слово по-английски':'Вставь пропущенное слово','Слово на английском'],translate:['Составь фразу по-английски','Предложение на английском'],compose:['Придумай свой пример','Предложение на английском'],talk:['Ответь по-английски','Текст или запись ответа'],hear:['Послушай и запиши','Что ты услышал?']}[k]
-  const prompt={compose:'Напиши своё предложение со словом '+word,translate:'Используй слово со значением «'+tr+'»',read:word,recall:tr,write:gap,hear:'Запиши услышанное',talk:'Составь предложение со словом '+word}[k]
+  const prompt={compose:'Напиши своё предложение со словом '+word,translate:'Используй слово со значением «'+tr+'»',read:ctx&&otherSenses(w.senseOf||w.k)?word+' · '+ctx:word,recall:tr,write:gap,hear:'Запиши услышанное',talk:'Составь предложение со словом '+word}[k]
   show(mode==='auto'?'Этап '+(step(w)+1)+' из 6':skills[k],(k==='translate'&&canAsk()?btn('task','Получить фразу от ИИ'):'')+'<h2 id="lx-taskText">'+esc(prompt||'Вспомни слово')+'</h2>'+btn('hearIt','▶ Слушать')+controls()+btn('reveal','Сверить',true)+'<div id="lx-result"></div>',errors?'mistakes':mode==='hear'?'listen':'exercises')
   el('answer').placeholder=guide[1]
   el('answer').setAttribute('aria-label',guide[1])
@@ -325,7 +432,23 @@ function drill(mode,errors=false){
   el('taskText').insertAdjacentHTML('beforebegin','<div class="pr-position">Слово '+(total-list.length)+' из '+total+'</div>')
   el('taskText').insertAdjacentHTML('beforebegin','<p class="promptLead">'+guide[0]+'</p>')
   bind('task',async()=>{requireAI();const h=el('taskText');h.textContent=await ask('Придумай одно предложение A2 по-русски для перевода на английский со словом '+word+' ('+tr+'). Верни только русское предложение.')})
-  mic('',guide[0]+' · '+prompt+' · '+word+' / '+tr);bind('hearIt',()=>speak(word))
+  const canHint=['recall','write','translate'].includes(k)
+  let assisted=false
+  if(canHint)el('hearIt').textContent='▶ Подсказка · услышать ответ'
+  mic('',guide[0]+' · '+prompt+' · '+word+' / '+tr);bind('hearIt',()=>{
+   if(!canHint||el('reveal').hidden)return speak(word)
+   const current=run
+   const pending=speak(word,null,undefined,()=>{
+    if(current!==run||!panel||el('reveal').hidden)return
+    assisted=true
+    el('hearIt').textContent='▶ Повторить · без зачёта'
+   })
+   if(pending){
+    const reveal=el('reveal')
+    reveal.disabled=true
+    return pending.finally(()=>{reveal.disabled=false})
+   }
+  })
   if(k==='hear'||!prompt)speak(word)
   let graded=false
   function gradeOne(ok){if(graded)return;graded=true;const cur=S.words.get(w.k);if(cur){StudyInsights.observe(category(k),ok);let changed=mark(cur,category(k),ok);if(mode==='auto')changed.practiceStep=Math.max(0,Math.min(5,step(w)+(ok?1:-1)));saveWord(changed)}next()}
@@ -335,7 +458,13 @@ function drill(mode,errors=false){
    el('answer').readOnly=true;el('reveal').hidden=true
    const formal=['write','hear','recall'].includes(k)
    const diff=formal&&value?(exact?'<p class="pr-correct">Точное совпадение</p>':'<p class="pr-correction">Сравни со словом из своего словаря. Подходящий синоним можно зачесть самостоятельно.</p>'):''
-   el('result').innerHTML='<p>'+esc(word)+' · '+esc(tr)+'</p><p>'+esc(ctx)+'</p>'+diff+'<div class="row">'+btn('bad','Ещё учить',formal&&!!value&&!exact)+btn('good',formal&&value&&!exact?'Зачесть свой ответ':'Получилось',!formal||!value||exact)+'</div>'
+   if(assisted){
+    el('result').innerHTML='<p>'+esc(word)+' · '+esc(tr)+'</p><p>'+esc(ctx)+'</p><p>С подсказкой. Попытка не меняет результат и этап.</p>'+btn('continue','Дальше',true)
+    bind('continue',next)
+    el('result').scrollIntoView?.({block:'nearest'})
+    return
+   }
+   el('result').innerHTML='<p>'+esc(word)+' · '+esc(tr)+'</p><p>'+esc(ctx)+'</p>'+diff+'<div class="row">'+btn('bad','Ещё учить',formal&&!!value&&!exact)+btn('good',k==='recall'&&!value?'Вспомнил до сверки':formal&&value&&!exact?'Зачесть свой ответ':'Получилось',!formal||!value||exact)+'</div>'
    el('result').scrollIntoView?.({block:'nearest'})
    bind('good',()=>gradeOne(true));bind('bad',()=>gradeOne(false))
   })

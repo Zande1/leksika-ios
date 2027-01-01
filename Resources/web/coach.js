@@ -16,6 +16,8 @@ const Coach=(()=>{
   start:['Начало отсчёта','Когда указан момент начала, подходит since. Сравни since Monday и for three days.','forsince.b'],
   future:['Будущее после if и when','В этом условии или придаточном времени нужна форма настоящего. Сравни If it rains и we will stay home.','if1.a'],
   would:['Условие и результат','Для воображаемого условия используй прошедшую форму, а would оставь для результата. If I had time, I would help.','if2.b'],
+  negProcess:['Действие сейчас','Если действие сейчас не происходит, перед формой на -ing ставь am/is/are + not. Сравни I don’t work on Sundays и I’m not working right now.','pcps.a'],
+  negState:['Мнение или знание','Believe, know и understand здесь описывают состояние. Используй don’t или doesn’t с глаголом. Сравни I’m not sure и I don’t believe it.','pcps.c'],
   state:['Состояние и процесс','В этом значении глагол описывает состояние. Даже со словом now обычно говорим Now I understand.','pcps.c'],
   compare:['Двойное сравнение','Better и worse уже выражают сравнение. Скажи better than или more useful than.','comp.c'],
   agree:['Лишний глагол be','В английском agree и depend уже глаголы. Сравни I agree with you и It depends on the price.','rusmist.a'],
@@ -45,6 +47,9 @@ const Coach=(()=>{
  function detect(it,given){
   if(!given||!trackable(it))return
   const key=skillKey(it),actual=canon(given),expected=canon(it.ans[0])
+  const focus=negativeFocus(it.id)
+  if(focus==='negProcess'&&/\b(?:do|does) not (?:working|riding|watching)\b/.test(actual))return focus
+  if(focus==='negState'&&/\b(?:am|is|are) not (?:believe|know|understand|like)\b/.test(actual))return focus
   if(key==='prep.b'&&/^(in|on|at)\b/.test(actual)&&!expected)return 'bareDate'
   if(!actual)return
   if(it.u==='sentb'&&it.ans.some(answer=>actual===canon(answer)))return 'boundary'
@@ -124,6 +129,8 @@ const Coach=(()=>{
   }
   // Start-of-sentence checks avoid treating questions like "Does she work?" as affirmative.
   // Modal need has no -s in phrases such as 'She need not go'.
+  match('negProcess',/^i (?:don't|do not) (working|using|watching|riding)\b/im,v=>"I'm not "+v)
+  match('negState',/^i(?:'m| am) not (believe|know|understand)\b/im,v=>"I don't "+v)
   match('third',/^(he|she|it|my brother|my sister|my friend) (work|play|study|live|drive|need(?!\s+(?:not|never|only|hardly)\b|n['’]t)|speak|like|go|want)\b/im,(p,v)=>p+' '+({go:'goes',study:'studies'}[v]||v+'s'))
   match('third',simpleHave,p=>p+' has')
   match('be',/^(he|she|it) (?:are|am)\b/im,p=>p+' is')
@@ -168,7 +175,7 @@ const Coach=(()=>{
  function train(code){
   const key=forms[code][2],u=UNIT(key.split('.')[0])
   if(clinicCheckpoint()){go('review');tip('Сначала заверши начатую тренировку по ошибкам.',3500);return}
-  startSession({kind:'clinic',q:clinicQueue([{key,u,h:clinicHistory()[key]||[]}],5)})
+  startSession({kind:'clinic',q:clinicQueue([{key,u,cause:code,h:clinicHistory()[key]||[]}],5)})
  }
  return {forms,detect,scan,explain,train}
 })()

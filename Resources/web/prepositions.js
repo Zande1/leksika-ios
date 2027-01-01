@@ -229,16 +229,17 @@ const Prepositions=(()=>{
   document.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>speak(bank.get(b.dataset.say).correct))
  }
  const positive=n=>Number.isSafeInteger(n)&&n>0?n:0
- function record(card,choice){
-  const stats=state().stats,id=card.id,prev=stat(id),ok=card.answer===choice,today=dayKey()
-  const fresh=prev.date!==today,streak=ok?Math.min(5,positive(prev.streak)+(fresh?1:0)):0
-  // Only the first answer to this item each day advances the interval or the daily goal.
+ function record(card,choice,helped){
+  const stats=state().stats,id=card.id,prev=stat(id),ok=card.answer===choice&&!helped,today=dayKey()
+  const fresh=prev.date!==today,early=ok&&!prev.wrong&&prev.due>today
+  const streak=ok?Math.min(5,positive(prev.streak)+(fresh&&!early?1:0)):0
+  // Count the first daily answer, but extend spacing only on a due review.
   // Correcting a mistake on the same day schedules tomorrow, never a long interval.
   if(fresh){
    const rec=dayRec();rec.n=positive(rec.n)+1;rec.ok=positive(rec.ok)+Number(ok)
   }
   stats[id]={n:positive(prev.n)+Number(fresh),ok:positive(prev.ok)+Number(ok&&fresh),streak,
-   wrong:ok?'':choice,correct:ok,date:today,due:ok&&!fresh&&!prev.wrong&&prev.due?prev.due:addDays([1,1,3,7,14,30][streak])}
+   wrong:card.answer===choice?'':choice,correct:ok,date:today,due:early?prev.due:addDays([1,1,3,7,14,30][streak])}
  }
  function wrongHint(c,choice){
   if(choice===c.answer)return 'Верно'
@@ -270,26 +271,31 @@ const Prepositions=(()=>{
      const right=done&&opt===card.answer,bad=done&&!ok&&opt===answer
      return `<button data-pp-opt="${i}" class="btn ${right?'ppYes':bad?'ppNo':''}" ${done?'disabled':''}>${right?'✓ ':bad?'✕ ':''}${opt==='—'?'Без предлога':esc(opt)}</button>`
     }).join('')}</div>
-    ${done?`<div role="status" class="ppFeedback ${ok?'ppYes':'ppNo'}"><strong>${esc(wrongHint(card,answer))}</strong><div>${esc(card.why)}</div></div>
+    ${done?`<div role="status" class="ppFeedback ${ok?'ppYes':'ppNo'}"><strong>${run.hints?.[run.i]&&ok?'Верно с подсказкой · повтори завтра':esc(wrongHint(card,answer))}</strong><div>${esc(card.why)}</div></div>
      <div class="ppActions">${audioButton()}${button('ppNext',run.i+1===length?'Итоги':'Дальше →','primary')}</div>
-     <button id="ppRule" class="btn">К правилу · ${byKey.get(card.key).name}</button>`:''}</section>`
+     <button id="ppRule" class="btn">К правилу · ${byKey.get(card.key).name}</button>`:run.hints?.[run.i]?esc(byKey.get(card.key).rule):button('ppHint','Подсказка · правило')}</section>`
   if(done){
    if($('#ppHear'))$('#ppHear').onclick=()=>speak(card.correct)
    $('#ppNext').onclick=()=>{
     if(view.arg!=='drill'||paused(mode)!==run||run.q[run.i]!==card.id)return
     if(++run.i<length){saveNow();go('preps','drill');return}
     const wrong=run.q.filter((id,i)=>bank.get(id).answer!==run.answers[i])
-    p.result={n:length,wrong,mode};delete p.runs[mode]
+    p.result={n:length,wrong,mode,helped:run.q.filter((id,i)=>run.hints?.[i]&&!wrong.includes(id)).length};delete p.runs[mode]
     p.last=Object.keys(p.runs).find(m=>paused(m))||''
     saveNow();go('preps','done')
    }
    $('#ppRule').onclick=()=>go('preps',card.key)
   }else{
+   if($('#ppHint'))$('#ppHint').onclick=()=>{
+    if(run.answers.length!==run.i)return
+    if(!Array.isArray(run.hints))run.hints=[]
+    run.hints[run.i]=true;saveNow();drill()
+   }
    if(S.sound&&CAN_SPEAK)PARENT?.LXStudio?.prepareGrammar?.(spokenParts(card.correct))
    document.querySelectorAll('[data-pp-opt]').forEach(b=>b.onclick=()=>{
     if(view.arg!=='drill'||paused(mode)!==run||run.q[run.i]!==card.id||run.answers.length!==run.i)return
     const choice=options[Number(b.dataset.ppOpt)]
-    run.answers.push(choice);record(card,choice);saveNow()
+    run.answers.push(choice);record(card,choice,run.hints?.[run.i]);saveNow()
     drill()
     if(S.sound)speak(card.correct)
    })
@@ -300,7 +306,7 @@ const Prepositions=(()=>{
   if(!r||!modeOk(r.mode)||!Array.isArray(r.wrong)||!r.wrong.every(id=>bank.has(id))||!positive(r.n)||r.wrong.length>r.n)return go('preps')
   const focus=[...new Set(r.wrong.map(id=>bank.get(id).key))]
   const retry=r.wrong.filter(id=>missed(bank.get(id)))
-  $('#view').innerHTML=`<section class="panel pp"><div class="ppKicker">${getTitle(r.mode)}</div><h2>Правильно · ${r.n-r.wrong.length} из ${r.n}</h2><div class="muted">${r.wrong.length?'Повтори сложные примеры. Следующая проверка по ним появится завтра.':'Все ответы верны. Следующая проверка появится в разделе «Предлоги».'}</div>
+  $('#view').innerHTML=`<section class="panel pp"><div class="ppKicker">${getTitle(r.mode)}</div><h2>Без подсказки · ${r.n-r.wrong.length-positive(r.helped)} из ${r.n}</h2><div class="muted">${r.wrong.length||r.helped?'Повтори сложные примеры. Следующая проверка по ним появится завтра.':'Все ответы верны. Следующая проверка появится в разделе «Предлоги».'}</div>
    ${retry.length?button('ppRetry','Исправить ошибки · '+retry.length,'primary'):''}${focus.map(k=>`<button class="btn" data-rule="${k}">${byKey.get(k).name} · к правилу</button>`).join('')}
    ${button('ppHome','Ко всем предлогам',retry.length?'':'primary')}</section>`
   if($('#ppRetry'))$('#ppRetry').onclick=()=>{
@@ -329,5 +335,11 @@ const Prepositions=(()=>{
   const due=cards.filter(ready).length,fix=cards.filter(missed).length,active=paused(S.preps?.last)
   return `<button id="prepsBtn" class="quickLesson"><b>Предлоги</b><span>${active?'Продолжить · '+(active.i+1)+'/'+active.q.length:due?'К повторению · '+due:fix?'Ошибки · '+fix:'in · on · at · to · ещё'}</span><i aria-hidden="true">›</i></button>`
  }
- return {render,back,banner,active:()=>byKey.has(view.arg)||view.arg==='drill'&&!!paused(S.preps?.last),bank,groups}
+ function review(){
+  if(cards.some(missed))return begin(ERRORS)
+  if(cards.some(ready))return begin(DUE)
+  if(paused(S.preps?.last))return begin(S.preps.last)
+  go('preps')
+ }
+ return {render,back,banner,review,active:()=>byKey.has(view.arg)||view.arg==='drill'&&!!paused(S.preps?.last),bank,groups}
 })();

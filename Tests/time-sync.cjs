@@ -13,6 +13,7 @@ async function run(){
  async function restore(h,data){
   const file={arrayBuffer:async()=>new TextEncoder().encode(JSON.stringify(data)).buffer}
   await h.$('#backupIn').onchange({target:{files:[file]}})
+  await h.$('#backupConfirm')?.onclick()
  }
  b.click('nav [data-go="practice"]');await tick()
  t2.focus(false)

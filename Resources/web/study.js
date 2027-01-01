@@ -10,12 +10,13 @@ const StudyPlan=(()=>{
  let clock,course,unhook,alarm,strip,viewData,cache,hostActive=true
  function profile(list){
   const words=list||[...S.words.values()].filter(w=>w.k&&w.status!==-1)
-  const hasLesson=[...S.lessons.values()].some(l=>l.text),due=dueKeys().length
+  const hasLesson=[...S.lessons.values()].some(l=>l.text),queue=dueKeys()
+  const due=queue.filter(k=>S.words.get(k)?.last).length
   const usable=words.filter(w=>ReaderWords.usable(w.tr))
   const mistakes=usable.some(w=>w.lapses||Object.values(w.skills||{}).some(p=>Array.isArray(p)&&p[0]<p[1]))
   const focus=StudyInsights.focus({hasLesson,usable:usable.length,due,mistakes,hasWords:words.length})
-  const weights=[due||session?2:0,hasLesson?3:0,hasLesson?2:0,usable.length||hasLesson?2:0,NATIVE&&canAsk()?2:0,mistakes?1:0,3]
-  const boost=focus&&weights[focus.goal]?focus.goal:1
+  const weights=[queue.length||session?2:0,hasLesson?3:0,hasLesson?2:0,usable.length||hasLesson?2:0,NATIVE&&canAsk()?2:0,mistakes?1:0,3]
+  const boost=focus&&focus.score>=.3&&weights[focus.goal]?focus.goal:1
   if(weights[boost])weights[boost]+=2
   return {weights,focus}
  }
@@ -115,6 +116,13 @@ const StudyPlan=(()=>{
   clock.select()
   const guide=profile(list),d=today(),plan=targets(d,false,guide)
   const focus=guide.focus,advice=StudyInsights.pace(duration())
+  const storyButton=(book,label)=>book?'<button type="button" class="btn" data-reading-book="'+esc(book.slug)+'">'+label+' · '+book.level+' · '+esc(book.title)+'</button>':''
+  const reading=TextPractice.readingNote(),routes=[],listening=TextPractice.listeningNote(routes)
+  const audioButton=(id,label,reason)=>'<button type="button" class="btn" aria-describedby="listenReason-'+reason+'" data-listen="'+esc(id)+'">'+esc(label)+'</button>'
+  const listenActions=routes.map(({kind,review,next,single})=>
+   '<div class="small" id="listenReason-'+review+'">'+esc(kind)+' · по желанию. '+(single?'В первом ответе ошибка. Одной попытки мало для вывода. ':'')+(next?.stepUp?'Новые диалоги A1 на этот навык закончились. Можно попробовать другой уровень или разобрать ошибку.':next?'Проверь тот же навык в другой ситуации.':' · Новых фрагментов для независимого подтверждения пока нет.')+'</div>'+
+   '<div class="pr-actions">'+(next?audioButton(next.id,next.label+' · '+next.level,review):'')+
+   audioButton(review,'Разобрать ошибку',review)+'</div>').join('')
   const {amounts,minutes,actual,credited,left}=summary(d)
   const extra=actual-credited
   function item(i){
@@ -126,16 +134,22 @@ const StudyPlan=(()=>{
     '<span class="study-body"><span class="study-title"><b>'+labels[i]+'</b><span><strong>'+time(seconds*1000)+'</strong>'+(goal?' из '+goal+' мин':'')+'</span></span>'+
     '<span class="study-status">'+(goal?meter(pct(seconds,goal*60)):'')+'<small>'+desc+'</small></span></span>'+glyph('arrow')+'</button>'
   }
-  const planned=order.filter(i=>plan[i]),others=order.filter(i=>!plan[i]&&amounts[i])
+  const planned=order.filter(i=>plan[i]),others=order.filter(i=>!plan[i]&&(amounts[i]||(i===0&&guide.weights[0])))
   const percent=100*credited/(minutes*60)
   return '<section id="lx-plan" aria-labelledby="studyTitle">'+
    '<div class="study-top"><h2 id="studyTitle">План на день</h2><button class="study-edit" type="button" aria-label="Изменить время занятий, сейчас '+minutes+' мин" id="lx-duration" aria-expanded="false" aria-controls="lx-planEdit">'+minutes+' мин'+icon('exercises')+'</button></div>'+
+   '<div class="study-presets" role="group" aria-label="Цель на день в минутах">'+
+   [15,30,60,90].map(n=>'<button type="button" class="btn" data-goal="'+n+'" aria-label="Цель на день — '+n+' минут" aria-pressed="'+(minutes===n)+'">'+n+' мин</button>').join('')+'</div>'+
+   '<p class="small">Выбери удобное время. Цель не меняет число повторений и их сроки.</p>'+
    '<form id="lx-planEdit" hidden><label>Минут в день<input id="lx-goalMinutes" type="number" inputmode="numeric" min="10" max="360" step="1" required value="'+minutes+'"></label><button class="btn primary" type="submit">Применить</button></form>'+
    '<div class="study-summary'+(left?'':' goal-met')+'"><div class="study-total"><span>'+icon('watch')+(left?'По плану':'План выполнен')+'</span><b>'+Math.floor(percent)+'%</b></div>'+
    '<div class="study-value"><strong>'+time(credited*1000)+'</strong> из '+minutes+' мин</div>'+meter(percent)+
    '<div class="study-total"><span>'+(left?'Осталось '+time(left*1000):'Все цели достигнуты')+'</span><span>'+planned.filter(i=>amounts[i]>=plan[i]*60).length+' из '+planned.length+' целей</span></div>'+
    (extra?'<div class="study-extra">Всего за день '+time(actual*1000)+' · дополнительно '+time(extra*1000)+'</div>':'')+'</div>'+
    (focus?'<button type="button" class="study-suggest" id="lx-focus" data-key="'+focus.key+'"><span><small>Стоит потренировать</small><b>'+esc(focus.title)+'</b><small>'+esc(focus.note)+'</small></span>'+glyph('arrow')+'</button>':'')+
+   (reading?'<div id="lx-readingNote"><p class="small">'+esc(reading.text)+'</p><div class="pr-actions">'+
+    storyButton(reading.next,'Новый текст')+storyButton(reading.review,'Разобрать ошибку')+'</div></div>':'')+
+   (listening?'<p class="small" id="lx-listeningNote">'+esc(listening)+'</p>'+listenActions:'')+
    '<div class="study-list">'+planned.map(item).join('')+others.map(item).join('')+'</div>'+
    (advice?'<div class="study-pace"><span>Обычная длительность занятия за последние две недели · <b>'+advice.median+' мин</b></span><small>Медиана за '+advice.n+' учебн. дн., без сегодняшнего дня</small><button id="lx-usePace" type="button" class="btn" data-minutes="'+advice.recommended+'">Предложить цель · '+advice.recommended+' мин</button></div>':'')+
    '<details class="study-help"><summary>Как считается время</summary><p>Таймер идёт во время занятия. Меню и выбор заданий не считаются. В другой вкладке, при потере фокуса или блокировке экрана он сразу ставится на паузу.</p>'+
@@ -144,6 +158,12 @@ const StudyPlan=(()=>{
    '<p>Время показано в минутах и секундах, после часа добавляются часы. Каждая цель заполняется отдельно. Дополнительное время сохраняется в итоге за день. Новый план начинается в 04:00 по местному времени.</p></details></section>'
  }
  function bindBoard(home){
+  for(const button of document.querySelectorAll('#lx-readingNote [data-reading-book]')){
+   button.onclick=()=>{
+    const book=StoryShelf.books.find(b=>b.slug===button.dataset.readingBook)
+    if(book){Studio.close();StoryShelf.openBook(book)}
+   }
+  }
   const btn=$('#lx-duration'),form=$('#lx-planEdit'),input=$('#lx-goalMinutes')
   btn.onclick=()=>{
    form.hidden=!form.hidden;btn.setAttribute('aria-expanded',String(!form.hidden))
@@ -155,12 +175,19 @@ const StudyPlan=(()=>{
    input.value=suggested.dataset.minutes;input.focus();input.select()
    form.scrollIntoView?.({block:'center'})
   }
+  for(const preset of document.querySelectorAll('#lx-plan [data-goal]')){
+   preset.onclick=()=>saveGoal(Number(preset.dataset.goal))
+  }
   form.onsubmit=e=>{
    e.preventDefault()
-   const minutes=Number(input.value)
+   saveGoal(Number(input.value))
+  }
+  function saveGoal(minutes){
    if(!Number.isInteger(minutes)||minutes<10||minutes>360){toast('Укажи от 10 до 360 минут');return}
-   if(!LS.set('lx-studio',{...Studio.settings(),minutes})){toast('Не удалось сохранить цель');return}
-   targets(today(),true);persistNow();home();toast('Цель обновлена. Время занятий сохранено.')
+   if(!LS.set('lx-studio',{...LS.get('lx-studio',{}),minutes})){toast('Не удалось сохранить цель');return}
+   targets(today(),true);persistNow();home();
+   ($('#lx-plan [data-goal="'+minutes+'"]')||$('#lx-duration')).focus({preventScroll:true})
+   toast('Цель обновлена. Время занятий сохранено.')
   }
  }
 
@@ -212,7 +239,7 @@ const StudyPlan=(()=>{
   const panel=$('#lx-studio')
   if(panel)return panel.dataset.activity||''
   if(view==='grammar'&&!$('#gramLayer')?.hidden&&course?.active())return 'grammar'
-  if(view==='read'&&spans.length&&S.lessons.has(curLesson)&&!finishedVisit)return 'read'
+  if(view==='read'&&!reading?.paused&&spans.length&&S.lessons.has(curLesson)&&!finishedVisit)return 'read'
   if(view==='cards'&&session&&session.i<session.q.length)return 'cards'
   return ''
  }
@@ -299,7 +326,11 @@ const StudyPlan=(()=>{
  function start(){
   clock=StudyActivity.create({day:dayAt,credit,write,paint,probe:k=>{
    if(k==='read')probeReaderAudio()
-  },visible:()=>hostActive,roll:()=>queueMicrotask(refresh)})
+  },visible:()=>hostActive,roll:()=>queueMicrotask(()=>{
+   // An idle cards screen still has yesterday's queue and start handler.
+   if(mode!=='loading')refreshRetries()
+   refresh()
+  })})
   clock.watch();dayCheck()
   window.addEventListener('storage',onChange)
   window.addEventListener('pageshow',e=>{dayCheck();if(e.persisted)resumeTab()})
@@ -307,6 +338,7 @@ const StudyPlan=(()=>{
  }
  return {start,sync,connect,board,bindBoard,caption,summary,elapsed,merge,setHostActive,
   leave:()=>clock.select(),flush:()=>clock.flush(),playback:()=>clock.playback(),
+  clipStarted:()=>{if(clock.kind==='listen')clock.touch()},
   playbackEnded:()=>{if(clock.kind==='read'&&clock.state==='running')clock.hold()},
   foreground:()=>hostActive&&!document.hidden&&(!document.hasFocus||document.hasFocus()),
   resize:()=>{targets(today(),true)},get state(){return clock.state},get activity(){return clock.kind}}

@@ -7,6 +7,8 @@ private final class FakeOutput: KokoroOutput {
     var callbacks: [@MainActor () -> Void] = []
     var starts = 0
     var stops = 0
+    var holds: [Bool] = []
+    func setPaused(_ value: Bool) { holds.append(value) }
     func enqueue(_ clip: KokoroClip, played: @escaping @MainActor () -> Void) throws {
         callbacks.append(played)
     }
@@ -161,6 +163,13 @@ struct SpeechTimingTests {
         let playback = KokoroPlayback(output: output, rate: 1) { highlights.append($0) }
         for i in 0..<5 { try playback.append(short, sentence: i + 12) }
         precondition(output.starts == 1 && highlights == [12])
+        for _ in 0..<2 {
+            playback.setPaused(true)
+            playback.setPaused(true)
+            playback.setPaused(false)
+        }
+        precondition(output.holds == [true,false,true,false])
+        precondition(output.starts == 1 && output.stops == 0 && output.callbacks.count == 5 && highlights == [12])
         let waiting = Task { try await playback.waitForRoom() }
         await Task.yield()
         output.complete()

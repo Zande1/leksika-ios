@@ -41,7 +41,30 @@ function load(native){
   return {w,t,$,calls,speech,run,play,conf,choose,start,close,errors}
 }
 async function check(){
+  const bank=load(false)
+  bank.run("S.items={'imp.33':{r:15,w:0,b:3,d:addDays(1)},'be1.0':{r:1,w:0,b:1,d:dayKey()}};startReview()")
+  assert(!bank.run("session.q.includes('imp.33')"),'early dictation in short review')
+  bank.run("startExtra()")
+  assert(!bank.run("session.q.includes('imp.33')"),'early dictation in optional practice')
+  bank.run("S.items['imp.33'].d=dayKey();startReview()")
+  assert.equal(bank.run("session.q.filter(id=>id==='imp.33').length"),1)
+  bank.run("startSession({kind:'review',q:['imp.33']})")
+  bank.$('#ans').value='Go'
+  bank.run('submit()')
+  assert.equal(bank.run("session.q.length"),2)
+  assert.equal(bank.run("S.items['imp.33'].r"),15)
+  bank.close()
   const line='This is my friend. He is a teacher.'
+  const fail=load(false)
+  fail.start('be1.13')
+  const first=fail.speech[0].u
+  first.onerror({error:'synthesis-failed'})
+  assert.match(fail.$('#say').nextElementSibling.textContent,/Не удалось/)
+  first.onend()
+  assert.equal(fail.speech.length,1)
+  fail.$('#say').click()
+  assert.doesNotMatch(fail.$('#say').nextElementSibling.textContent,/Не удалось/)
+  fail.close()
   const h=load(false)
   for(const seconds of [0,1,.25,5]){
     h.choose(seconds)

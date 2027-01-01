@@ -36,11 +36,31 @@ async function run(){
   assert.equal(w.document.querySelectorAll('#studyClock').length,k?1:0)
   if(k)assert.equal(study.state,'running')
  }
+ function navigation(v){
+  // jsdom can dispatch hashchange after an expired timer on a busy first turn.
+  return new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>reject(Error('Navigation timed out: '+v)),5000)
+   w.addEventListener('hashchange',()=>{clearTimeout(timeout);resolve()},{once:true})
+  })
+ }
  async function nav(v){
-  click('nav [data-go="'+v+'"]');await tick()
+  const changed=api.view!==v&&navigation(v)
+  click('nav [data-go="'+v+'"]')
+  if(changed)await changed
+  assert.equal(api.view,v)
+  if(v==='practice')assert($('#lx-plan1')&&study.summary().plan,'Practice plan not ready')
  }
  await nav('practice')
  const goals=Array.from(study.summary().plan)
+ // Both taps can arrive before the browser delivers the first hashchange.
+ const settled=navigation('practice')
+ click('nav [data-go="today"]')
+ click('nav [data-go="practice"]')
+ assert.equal(w.location.hash,'#practice')
+ await settled
+ assert.equal(api.view,'practice')
+ assert.equal(h.d.querySelectorAll('#lx-plan').length,1)
+ assert.deepEqual(Array.from(study.summary().plan),goals)
  click('#lx-plan1');await tick()
  active('read')
  t.advance(4000)

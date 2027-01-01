@@ -17,7 +17,7 @@ async function run(){
    api.startSession([key],key==='ahead')
    if(key==='helped')click('#ctxShow')
    click('#reveal');click('[data-r="'+Number(ok)+'"]')
-   if(!ok){click('#next');click('#reveal');click('[data-r="1"]')}
+   if(!ok){click("#next");assert($("#endS"));click("#endS");continue}
    click('#quit')
   }
   assert.deepEqual(Array.from(I.aggregate(7).repeat),[1,2])
@@ -75,3 +75,20 @@ async function run(){
  }finally{h.close()}
 }
 run().then(()=>console.log('First due reviews, 7/30/90 days, 04:00, help and retry exclusion, safe merges, skill focus and voluntary duration changes OK')).catch(e=>{console.error(e);process.exit(1)})
+
+{
+ const p=host(),plan=p.run('StudyInsights'),date=p.run('today(new Date(dayStart(Date.now(),-8)))')
+ const focus=(checks,due=0)=>{
+  p.api.S.days[date]={checks}
+  return plan.focus({usable:24,hasWords:true,due})?.key
+ }
+ assert.equal(focus({choice:[10,10],recall:[2,2],production:[2,2]}),'recall')
+ assert.notEqual(focus({choice:[2,2],recall:[10,10],production:[10,10]}),'recall')
+ const old={choice:[10,10],recall:[12,12],self:[2,2]}
+ assert.equal(focus(old),'recall')
+ assert.equal(focus(old,1),'cards')
+ for(let i=0;i<3;i++)plan.observe('recall',true)
+ assert.notEqual(focus(old),'recall')
+ assert.equal(old.recall.join(),'12,12')
+ p.close()
+}

@@ -115,7 +115,13 @@ const Placement=(()=>{
   const {blocks,start,met,level,score}=summary(r)
   const rows=r.answers.filter(a=>!a.ok||a.typo),target=levels[start]
   const header=met<0?'Начни с основ A1':met===5?'Пройдены все шесть блоков':'Пройден блок '+level+' · дальше '+target
-  const note=met===5?'Закрепи сложные конструкции и проверь их в своей речи.':'Сначала разбери трудные вопросы, затем переходи к темам '+target+'.'
+  const note=rows.length&&rows.every(a=>!a.response)&&rows.length===r.answers.length?'Все вопросы пропущены. Данных для оценки пока нет. Попробуй задания с разбором.':met===5?'Закрепи сложные конструкции и проверь их в своей речи.':'Сначала разбери трудные вопросы, затем переходи к темам '+target+'.'
+  const targets=new Map()
+  for(const a of rows){
+   const it=ITEMS.get(a.id),key=skillKey(it)
+   if(!a.ok&&trackable(it)&&!targets.has(key))targets.set(key,{key,u:UNIT(it.u),h:clinicHistory()[key]||[]})
+  }
+  const practice=[...targets.values()].slice(0,3)
   const list=rows.map(a=>{
    const it=ITEMS.get(a.id),u=UNIT(it.u),rule=u.rules[it.rule],hint=a.response&&!a.typo?Coach.detect(it,a.response):null
    return `<article class="levelAnswer"><small class="ppKicker">${levels[valid.get(a.id).lv]} · ${esc(u.en)}</small>
@@ -128,10 +134,13 @@ const Placement=(()=>{
   }).join('')
   $('#view').innerHTML=`<section class="panel pp"><div class="ppKicker">${esc(r.date)} · ${score} из ${r.answers.length}</div><h2>${header}</h2>
    <div class="levelGrid">${levels.map((lv,i)=>`<div class="${blocks[i]?.passed?'passed':''}"><b>${lv}</b><span>${blocks[i]?blocks[i].n+'/5':'—'}</span></div>`).join('')}</div>
-   <div>${note}</div>${button('levelCourse','К темам '+(start<2?'A1–A2':target),'primary')}
+   <div>${note}</div>
+   ${practice.length&&!clinicCheckpoint()?'<div class="muted small">Сначала повтори · '+practice.map(x=>esc(x.u.en)).join(', ')+'</div>':''}
+   ${practice.length?button('levelPractice',clinicCheckpoint()?'Продолжить разбор ошибок':'Потренироваться · до 5 заданий','primary'):''}${button('levelCourse','К темам '+(start<2?'A1–A2':target),practice.length?'':'primary')}
    <div class="small muted">${intro}</div></section>
    ${list?`<section class="panel pp"><h2>Что повторить</h2>${list}</section>`:''}
    ${button('levelBack','К проверке уровня')}`
+  if($('#levelPractice'))$('#levelPractice').onclick=()=>targetedDrill(practice,new Set(r.answers.map(a=>a.id)))
   $('#levelBack').onclick=()=>go('level')
   $('#levelCourse').onclick=()=>{S.lv=course[start];filterMode='all';courseQuery='';saveNow();go('course')}
   document.querySelectorAll('[data-level-open]').forEach(b=>b.onclick=()=>{unitPane='rule';go('unit',b.dataset.levelOpen)})

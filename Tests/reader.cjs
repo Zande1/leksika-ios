@@ -55,6 +55,30 @@ async function run(){
  h=open(data);api=h.api;$=h.$;click=h.click
  assert.equal(api.page,api.pages.length-1)
  assert($('#text .bookmarked'))
+ // One stop even on a restored page. Selecting a word must not credit the page.
+ const entry=()=>h.d.querySelectorAll('#text .w[tabindex="0"]')
+ const press=key=>h.d.activeElement.dispatchEvent(new h.w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}))
+ assert.equal(entry().length,1)
+ const firstWord=entry()[0]
+ firstWord.focus()
+ press('ArrowRight')
+ const selected=h.d.activeElement
+ assert.equal(+selected.dataset.n,+firstWord.dataset.n+1)
+ assert.equal(entry().length,1)
+ for(const key of ['Enter',' ']){
+  press(key)
+  assert.equal(api.sheet.k,selected.dataset.k)
+  assert.equal($('#sheet').getAttribute('aria-modal'),'true')
+  assert.equal(h.d.activeElement.dataset.act,'close')
+  if(key==='Enter')press('Escape')
+  else click('[data-act="close"]')
+  assert.equal(h.d.activeElement,selected)
+  assert.equal(api.page,api.pages.length-1)
+  assert.equal(api.readWords('demo0'),0)
+ }
+ press('ArrowLeft')
+ assert.equal(h.d.activeElement,firstWord)
+ assert.equal(save(h).prog.demo0.bookmarks[0],spot)
  click('#finish')
  assert.equal(api.page,0)
  const end=api.pages.at(-1)
@@ -100,6 +124,8 @@ async function run(){
  assert.equal(api.dayRec().read,8)
  click('#oNext')
  assert($('#text .cur').textContent.includes('My friend'))
+ assert($('#text .cur .w[tabindex="0"]'))
+ assert.equal(entry().length,1)
  click('[data-rs="lx-onesent"]');assert($('#text .jumped'))
  click('[data-rs="lx-onesent"]');assert($('#text .cur').textContent.includes('My friend'))
  const one=save(h)

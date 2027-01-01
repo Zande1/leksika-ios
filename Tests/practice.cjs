@@ -205,3 +205,112 @@ api.go('settings');click('#reset');click('#reset')
 assert(!snapshot().clinicRun&&!snapshot().spokenLog)
 w.close()
 console.log('Confirmed oral statistics, personal drills, essay drafts, self-assessment, import, history and reset OK')
+
+// On a cold profile, use unused prompts for retries of the same choice rule.
+boot()
+let seed=731
+w.Math.random=()=>((seed=seed*16807%2147483647)/2147483647)
+const ids=['ps3.0','ps3.1','ps3.15']
+api.startSession({kind:'clinic',q:ids})
+const prompts=new Set()
+for(let i=0;i<6;i++){
+ const it=api.session.state.it
+ assert.equal(api.skillKey(it),'ps3.a')
+ prompts.add(it.q)
+ answer(i<3?it.o.find(x=>x!==it.ans[0]):it.ans[0]);click('#nextBtn')
+}
+assert.equal(prompts.size,5)
+assert.equal(api.S.days[api.dayKey()].n,3)
+assert.equal(api.clinicRanks('ps3.a')[0].miss,3)
+boot()
+api.startSession({kind:'clinic',q:['ps3.6','ps3.18','ps3.31']})
+for(let i=0;i<2;i++){
+ const id=api.session.state.it.id
+ click('.ruleHelp summary')
+ boot(snapshot())
+ w.openWorkshop('clinic')
+ assert.equal(api.session.state.it.id,id)
+ answer()
+ assert.equal(api.S.clinic['ps3.a'].at(-1).result,'help')
+ assert.equal(api.S.items[id].b,0)
+ click('#nextBtn')
+}
+assert(!api.session.state.helped)
+answer()
+assert.equal(api.S.clinic['ps3.a'].at(-1).result,'produce')
+w.close()
+
+// A known positive gap on the same tense must not discharge a negative gap.
+const negatives=['c.2','b.2','a.3','c.3','b.3','a.4'].map(k=>'clinic.pcps.'+k)
+const wrongNeg=["I don't",'I am not eat',"I don't working","She doesn't",'She is not take',"He doesn't riding"]
+for(const result of ['miss','help','produce']){
+ boot()
+ let day=1
+ w.Date=class extends Date{constructor(...args){super(...(args.length?args:[2026,2,day,12]))}}
+ w.Math.random=()=>.42
+ for(const id of ['pcps.10','pcps.6','pcps.7'])api.S.items[id]={r:3,w:0,b:3,d:api.addDays(7)}
+ api.startSession({kind:'step',unit:'pcps',step:5,q:negatives})
+ for(let i=0;i<6;i++){
+  const id=api.session.state.it.id
+  if(result==='help')click('.ruleHelp summary')
+  answer(result==='miss'?wrongNeg[negatives.indexOf(id)]:undefined)
+  assert.equal(api.S.clinic[api.skillKey(api.ITEMS.get(id))].at(-1).result,result)
+  if(i<5)click('#nextBtn')
+ }
+ assert.equal(api.dueIds(true).length,0)
+ const rows=api.clinicRanks()
+ assert.equal(rows.length,result==='produce'?0:3)
+ if(rows.length){
+  api.go('course')
+  w.openWorkshop('clinic')
+  assert.equal(api.session.q.length,5)
+  assert(api.session.q.every(id=>negatives.includes(id)))
+ }
+ day++
+ api.go('review');click('#revBtn')
+ assert.deepEqual([...api.session.q].sort(),[...negatives].sort())
+ for(let i=0;i<6;i++){
+  const st=api.session.state
+  assert.equal(st.it.id,st.base.id)
+  answer()
+  if(i<5)click('#nextBtn')
+ }
+ assert.equal(api.dueIds(true).length,0)
+ w.close()
+}
+
+// Equal totals, weak attempts first. Success on the other form must not defer practice.
+for(const weak of ['questionPair','negativeGap']){
+ boot()
+ let day=1
+ w.Date=class extends Date{constructor(...xs){super(...(xs.length?xs:[2026,4,day,12]))}}
+ w.Math.random=()=>.42
+ const tasks=[...api.ITEMS.values()].filter(it=>it.questionPair||it.negativeGap)
+ const wrong=new Map([
+  ['Are you tired? No, I am not.',"Do you tired? No, I’m not."],
+  ['Do you work every day? Yes, I do.','Are you work every day? Yes, I do.'],
+  ['Is he cooking now? No, he is not.',"Does he cooking now? No, he isn't."],
+  ['I am not',"I don't"],['I do not eat','I am not eat'],['I am not working',"I don't working"]
+ ])
+ const ids=tasks.sort((a,b)=>Number(!!b[weak])-Number(!!a[weak])).map(x=>x.id)
+ api.startSession({kind:'step',unit:'pcps',step:5,q:ids})
+ for(let i=0;i<ids.length;i++){
+  const it=api.session.state.it
+  const bad=it[weak]&&wrong.get(it.ans[0])
+  if(it[weak]&&!bad)click('.ruleHelp summary')
+  answer(bad||undefined)
+  if(i+1<ids.length)click('#nextBtn')
+ }
+ assert.equal(api.session.right,ids.length-3)
+ const ranks=api.clinicRanks()
+ assert.equal(ranks.length,3)
+ assert.ok(ranks.every(x=>!x.wait&&x.it[weak]))
+ assert.deepEqual([...ranks].flatMap(x=>x.h.map(a=>a.result)).sort(),[...Array(tasks.filter(it=>it[weak]).length-3).fill('help'),'miss','miss','miss'])
+ api.go('course');w.openWorkshop('clinic')
+ assert.equal(api.session.q.length,5)
+ assert.ok(api.session.q.every(id=>api.ITEMS.get(id)[weak]))
+ assert.equal(api.dueIds(true).length,0)
+ day++;api.go('review');click('#revBtn')
+ assert.deepEqual([...api.session.q].sort(),ids.sort())
+ w.close()
+}

@@ -21,7 +21,7 @@ async function test(){
  const host=open('index.html')
  await tick()
  assert(host.$('#resume'))
- assert(host.$('.eyebrow').textContent.includes('1.9'))
+ assert(host.$('.eyebrow').textContent.includes('2.0'))
  assert(host.$('#resume').textContent.includes('Первый день'))
  host.$('#gramTab').click()
  await tick()
@@ -78,6 +78,7 @@ async function test(){
  async function restore(data){
   const file={arrayBuffer:async()=>new TextEncoder().encode(JSON.stringify(data)).buffer}
   await other.$('#backupIn').onchange({target:{files:[file]}})
+  await other.$('#backupConfirm')?.onclick()
  }
  await restore(saved)
  const restored=()=>JSON.parse(other.w.localStorage.getItem('gr1'))

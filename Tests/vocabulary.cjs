@@ -65,14 +65,13 @@ async function run(){
  const first=api.session.cur
  click('[data-o="'+first.opts.findIndex(o=>!o.ok)+'"]')
  const due=api.S.words.get('say').due
- assert(due>=Date.now()+590000);assert.equal(api.session.q.length,2)
+ assert(due>=Date.now()+590000);assert.equal(api.session.q.length,1)
  click('#next')
- const repeat=api.session.cur
- click('[data-o="'+repeat.opts.findIndex(o=>o.ok)+'"]')
+ assert($('#endS'))
  assert.equal(api.S.words.get('say').due,due)
  assert(!api.S.words.get('say').streak)
  assert.deepEqual(h.errors,[])
- click('#next');click('#endS');click('#missingWords');await h.tick()
+ click('#endS');click('#missingWords');await h.tick()
  assert.equal(api.view,'words')
  assert($('[data-f="missing"]').getAttribute('aria-pressed')==='true')
  assert($('#wl').textContent.includes('notrans'))

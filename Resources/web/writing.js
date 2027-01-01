@@ -66,7 +66,7 @@ const Writing=(()=>{
  }
  function report(rec){
   const grades=rec.bands
-  const raw=rec.fb?'<div class="fb">'+esc(rec.fb)+'</div>':''
+  const raw=AiFold.text(rec.fb)
   if(!grades||!criteria.every(([code])=>Number.isFinite(grades[code])&&grades[code]>=0&&grades[code]<=9)){
    if(rec.reviewed)return '<p>Самопроверка · '+rec.reviewed.length+' из 4</p>'
    return raw
@@ -143,5 +143,76 @@ const Writing=(()=>{
    finally{judge.disabled=false}
   }
  }
- return {editor,bind,report,parse,observations,prompt}
+ // Voluntary short messages. Only the learner decides whether the goal was met.
+ const messages=[
+  {id:'meet',title:'Перенести встречу',
+   task:'Вы с Сэмом договорились встретиться сегодня в пять. Ты задержишься на работе. Предложи встретиться в шесть и узнай, удобно ли это Сэму.',
+   sample:"Hi Sam! I have to stay late at work. Can we meet at six instead of five?",
+   checks:['Понятно, почему ты задержишься?','Новое время — шесть, а не пять?','Сэм понимает, что ты ждёшь ответа?']},
+  {id:'order',title:'Уточнить заказ',
+   task:'Ты заказал два сэндвича на вынос. В подтверждении заказа № 42 указан один. Напиши в кафе и попроси проверить количество.',
+   sample:"Hello! I ordered two sandwiches, but the confirmation only shows one. Could you check order 42, please?",
+   checks:['Сотрудник найдёт заказ по номеру?','Ясно, сколько сэндвичей ты заказал и сколько указано?','Ты просишь проверить заказ, а не оформить новый?']},
+  {id:'key',title:'Сообщить о проблеме',
+   task:'Ты в гостинице у двери номера 12. Ключ не открывает дверь. Напиши на стойку регистрации и попроси прислать кого-нибудь на помощь.',
+   sample:"Hi, I’m outside room 12. My key doesn’t work. Can someone come and help me?",
+   checks:['Сотрудник знает, к какому номеру подойти?','Понятно, что не удаётся открыть дверь?','Есть просьба прислать помощь?']},
+  {id:'delivery',title:'Абзац · Задержка поставки',
+   task:'Напиши коллеге Ли один абзац из 4–6 предложений. Ли ждёт новые стулья для встречи в 14:00. У фургона сломался двигатель, доставка будет только в 16:00. В соседнем зале есть свободные стулья. Предложи, как провести встречу вовремя, и договорись, кто что сделает.',
+   sample:'Lee, the new chairs won’t arrive until four because the delivery van has broken down. Our meeting starts at two, so we’ll need other chairs. There are some spare ones in the room next door. I can bring them over at one. Could you help me set them up?',
+   checks:['Ли сразу поймёт, что задерживается и почему?','Из времени встречи и доставки ясно, зачем нужен другой план?','Понятно, откуда взять стулья, что сделаешь ты и о чём просишь Ли?']},
+  {id:'journey',title:'Абзац · Выбор маршрута',
+   task:'Напиши другу один абзац из 4–6 предложений. Вы едете на концерт к 19:00. Автобус стоит £8 и прибывает в 18:40, поезд стоит £18 и прибывает в 18:00. От обеих остановок до зала идти 10 минут. Сравни варианты и предложи один. Объясни, что для тебя важнее и чем придётся поступиться.',
+   sample:'I’d take the train to the concert. It costs £18 instead of £8, but it gets in at six. We can walk to the hall in ten minutes, so we’ll have plenty of time. The bus only gives us ten minutes to spare. I’d rather pay extra than worry about being late.',
+   alternative:'I think we should take the bus. Although it arrives at 6:40, the walk to the hall only takes ten minutes. We should get there by 6:50. The train gives us more time, but the bus saves us £10 each. I’d like to spend that money on dinner.',
+   checks:['Друг поймёт, какой транспорт ты предлагаешь?','Ты сравнил цену и время с учётом дороги пешком?','Ты назвал минус своего варианта и объяснил, почему всё равно выбираешь его?']},
+  {id:'lecture',title:'Абзац · Трудность в учёбе',
+   task:'Одногруппник просит совета, как вести конспект. Ответь одним абзацем из 4–6 предложений. Раньше ты записывал каждое слово и упускал главные мысли. На прошлой неделе ты попробовал записывать только ключевые слова. После занятия удалось пересказать тему. Объясни, что изменилось, и предложи первый шаг.',
+   sample:'I used to write down every word, so I often missed the main point. Last week I tried something different. I just wrote down a few key words. My notes were shorter, but I could explain the topic after class. Try picking three key words in the next lesson.',
+   checks:['Из начала понятно, почему старый способ мешал?','Можно проследить, что ты попробовал и какой результат получил?','Совет связан с твоим опытом и его можно применить на следующем занятии?']}
+ ]
+ function messagePanel(){
+  const box=document.createElement('div')
+  box.className='panel'
+  box.innerHTML=`<label for="msgTopic">Письмо · сообщение или абзац</label>
+   <select class="inp" id="msgTopic">${messages.map(m=>`<option value="${m.id}">${m.title}</option>`).join('')}</select>
+   <p id="msgGoal"></p>
+   <textarea class="inp" id="msgText" lang="en" aria-label="Сообщение на английском" aria-describedby="msgGoal" placeholder="Напиши по-английски своими словами"></textarea>
+   <div class="small muted">Черновик сохраняется для каждой ситуации. Без оценки.</div>
+   <button type="button" class="btn primary" id="msgShow">Сверить по смыслу</button>
+   <div aria-live="polite" id="msgReview"></div>`
+  const topic=box.querySelector('select'),input=box.querySelector('textarea')
+  const button=box.querySelector('button'),review=box.querySelector('#msgReview')
+  let current,key
+  function reset(){
+   review.replaceChildren()
+   button.disabled=!input.value.trim()
+   button.textContent='Сверить по смыслу'
+  }
+  topic.onchange=()=>{
+   current=messages[topic.selectedIndex]
+   key='message.'+current.id
+   box.querySelector('#msgGoal').textContent=current.task
+   input.value=S.free[key]?.t||''
+   reset()
+  }
+  input.oninput=()=>{
+   reset()
+   if(input.value.trim())S.free[key]={t:input.value,at:dayKey()}
+   else delete S.free[key]
+   save()
+  }
+  button.onclick=()=>{
+   if(review.childElementCount)return reset()
+   if(!input.value.trim())return
+   review.innerHTML=`<p>Представь себя на месте адресата.</p><ul>${current.checks.map(q=>'<li>'+esc(q)+'</li>').join('')}</ul>
+    <b>Один из вариантов</b><p lang="en">${esc(current.sample)}</p>
+    ${current.alternative?'<b>Другой выбор</b><p lang="en">'+esc(current.alternative)+'</p>':''}
+    Можно выразить мысль иначе. Если связь между фразами неясна, отредактируй текст и сверь ещё раз.`
+   button.textContent='Скрыть разбор'
+  }
+  topic.onchange()
+  return box
+ }
+ return {messagePanel,editor,bind,report,parse,observations,prompt}
 })()

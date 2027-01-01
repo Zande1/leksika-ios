@@ -159,7 +159,25 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         store(d,url)
         return d
     }
+    private(set) var readerPaused = false
+    private var resumePlayer = false
+    func pauseReader(_ value: Bool) {
+        guard readerPaused != value else { return }
+        readerPaused = value
+        interval.setPaused(value)
+        kokoro?.setPaused(value)
+        if value {
+            resumePlayer = player?.isPlaying == true
+            if resumePlayer { player?.pause() }
+        } else if resumePlayer {
+            player?.play()
+            resumePlayer = false
+        }
+    }
     func stop() {
+        readerPaused = false
+        resumePlayer = false
+        interval.setPaused(false)
         generation += 1
         lastProgress = nil
         job?.cancel(); job = nil
@@ -215,6 +233,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                             sink.setGap(interval.seconds)
                             stream = KokoroPlayback(output: sink, rate: timing.rate, onStart: onStart)
                             kokoro = stream
+                            stream?.setPaused(readerPaused)
                         }
                         try stream?.append(clip, sentence: pair.0)
                         continue
@@ -236,10 +255,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                     for _ in 0..<timing.passes {
                         if let finishedAt { try await interval.wait(since: finishedAt) }
                         try Task.checkCancellation()
-                        onStart(pair.0)
+                        while readerPaused { try await Task.sleep(for: .milliseconds(50)) }
                         p.currentTime = 0
                         guard p.play() else { throw ServiceError("Не удалось воспроизвести звук") }
-                        while p.isPlaying { try await Task.sleep(for: .milliseconds(20)) }
+                        onStart(pair.0)
+                        while readerPaused || p.isPlaying { try await Task.sleep(for: .milliseconds(20)) }
                         finishedAt = .now
                     }
                 }

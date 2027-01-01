@@ -66,12 +66,21 @@ const StudyActivity=(()=>{
    if(state==='running'&&foreground()&&now()-last>=8000)probe(key)
    update()
   }
+  // Manual pauses belong to this tab and activity, never to a synced backup.
+  function manualPause(value){
+   const id='lx-manual-pause:'+key
+   try{
+    if(value===undefined)return sessionStorage.getItem(id)==='1'
+    if(value)sessionStorage.setItem(id,'1')
+    else sessionStorage.removeItem(id)
+   }catch{return false}
+  }
   function select(kind=''){
    sample()
    if(kind!==key){
     save()
     key=kind
-    state=key&&now()-last<3000&&foreground()?'running':'idle'
+    state=key&&manualPause()?'manual':key&&now()-last<3000&&foreground()?'running':'idle'
    }
    update(true)
   }
@@ -94,8 +103,8 @@ const StudyActivity=(()=>{
    const was=state
    sample()
    if(!key)return
-   if(was==='running'){state='manual';pause()}
-   else if(foreground()){last=now();state='running'}
+   if(was==='running'){state='manual';manualPause(true);pause()}
+   else if(foreground()){manualPause(false);last=now();state='running'}
    update(true)
   }
   function hold(){sample(true);pause();update(true)}

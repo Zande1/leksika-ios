@@ -1,4 +1,7 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>Лексика</title>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}#backupPreview{margin:auto;width:min(92vw,430px);max-height:85vh;overflow:auto;background:var(--bg);color:var(--ink);padding:18px;border:0;border-radius:18px}
+#backupPreview p{margin:10px 0;line-height:1.4}
+#backupPreview::backdrop{background:#0008}
+</style></head><body><title>Лексика</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Лексика">
@@ -106,7 +109,7 @@ textarea{min-height:160px;resize:vertical;font-family:var(--f-read);line-height:
 .stats b{font-size:20px}
 .stats span{font-size:12px;color:var(--muted)}
 
-/* sheet (non-modal) */
+/* translation dialog */
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;background:var(--surface);border-radius:18px 18px 0 0;border-top:1px solid var(--line);
   max-height:55vh;max-height:55dvh;overflow:auto;overscroll-behavior:contain;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 14px);box-shadow:0 -10px 30px var(--shadow)}
 .sheet .wrap{display:flex;flex-direction:column;gap:11px;padding-block:6px 0}
@@ -159,6 +162,8 @@ body.sheet-open .player{display:none}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .wlist{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .wrow{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:11px 14px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;width:100%}
+/* Skip layout of offscreen entries without removing keyboard or search targets. */
+.wlist .wrow{content-visibility:auto;contain-intrinsic-block-size:auto 74px}
 .wrow:last-child{border-bottom:0}
 .dot{width:10px;height:10px;border-radius:50%;border:1px solid var(--line);flex:none}
 .wrow .tx{min-width:0}
@@ -403,7 +408,7 @@ details.how summary{cursor:pointer;font-weight:600}
 </div></nav>
 <input type="file" id="fileIn" accept=".txt,.md,.srt,.vtt,.html,.htm,.xhtml,.epub,.docx,.pdf,text/plain,application/pdf,application/epub+zip" hidden>
 <input type="file" id="backupIn" accept=".json,application/json" hidden>
-<div class="player" id="player" hidden><div class="in">
+<div class="player" id="player" hidden><div id="pbVoice" role="status" style="font-size:13px;text-align:center;padding-inline:8px"></div><div class="in">
   <button id="pbPrev" aria-label="Предыдущее предложение"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
   <button id="pbPlay" aria-label="Слушать"></button>
   <button id="pbNext" aria-label="Следующее предложение"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
@@ -411,9 +416,10 @@ details.how summary{cursor:pointer;font-weight:600}
   <button id="pbRate" aria-label="Скорость"></button>
 </div></div>
 <div id="sheetRoot"></div>
+<div id="lxNotice" role="status" aria-live="polite" aria-atomic="true" style="position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
 <div class="toast" id="toast" hidden></div>
 
-<link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="unified.css"><script src="demo.js"></script><script src="reader.js"></script><script src="glossary.js"></script><script src="lexicon.js"></script><script src="stories.js"></script><script src="text-practice.js"></script><script src="fsrs.js"></script><script src="phrases.js"></script><script src="activity.js"></script><script src="insights.js"></script><script src="study.js"></script><script src="studio.js"></script><script>
+<link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="unified.css"><script src="ai-fold.js"></script><script src="demo.js"></script><script src="reader.js"></script><script src="glossary.js"></script><script src="lexicon.js"></script><script src="stories.js"></script><script src="text-practice.js"></script><script src="fsrs.js"></script><script src="phrases.js"></script><script src="activity.js"></script><script src="practice-focus.js"></script><script src="insights.js"></script><script src="study.js"></script><script src="studio.js"></script><script>
 "use strict";
 /* ================= helpers ================= */
 const $=(s,r=document)=>r.querySelector(s);
@@ -472,6 +478,7 @@ let vocabVer=0, famCache={v:-1,n:0};
 /* irregular forms -> base word */
 const IRR=(()=>{const m=new Map();`be:am,is,are,was,were,been,being,isn't,aren't,wasn't,weren't|have:has,had,having,hasn't,haven't,hadn't|do:does,did,done,doing,doesn't,didn't|go:goes,went,gone,going|say:says,said|get:got,gotten|make:made|know:knew,known|think:thought|take:took,taken|see:saw,seen|come:came|give:gave,given|find:found|tell:told|become:became|leave:left|feel:felt|bring:brought|begin:began,begun|keep:kept|hold:held|write:wrote,written|stand:stood|hear:heard|mean:meant|meet:met|run:ran|pay:paid|sit:sat|speak:spoke,spoken|lie:lay,lain|lead:led|grow:grew,grown|lose:lost|fall:fell,fallen|send:sent|build:built|understand:understood|draw:drew,drawn|break:broke,broken|spend:spent|rise:rose,risen|drive:drove,driven|buy:bought|wear:wore,worn|choose:chose,chosen|seek:sought|throw:threw,thrown|catch:caught|deal:dealt|win:won|forget:forgot,forgotten|sell:sold|fight:fought|teach:taught|eat:ate,eaten|sing:sang,sung|drink:drank,drunk|swim:swam,swum|fly:flew,flown|freeze:froze,frozen|hide:hid,hidden|ride:rode,ridden|shake:shook,shaken|steal:stole,stolen|wake:woke,woken|bite:bit,bitten|blow:blew,blown|feed:fed|fly:flies|forgive:forgave,forgiven|hang:hung|light:lit|sleep:slept|sweep:swept|weep:wept|bend:bent|lend:lent|shoot:shot|slide:slid|stick:stuck|strike:struck|swing:swung|dig:dug|bleed:bled|breed:bred|flee:fled|kneel:knelt|dream:dreamt|learn:learnt|burn:burnt|smell:smelt|spell:spelt|spill:spilt|tear:tore,torn|bear:bore,born,borne|beat:beaten|arise:arose,arisen|shine:shone|withdraw:withdrew,withdrawn|undertake:undertook,undertaken|overcome:overcame|child:children|man:men|woman:women|person:people|foot:feet|tooth:teeth|mouse:mice|goose:geese|life:lives|wife:wives|knife:knives|leaf:leaves|half:halves|wolf:wolves|shelf:shelves|thief:thieves|good:better,best|bad:worse,worst|far:further,farther,furthest,farthest|little:less,least|many:more,most|i:me,my,mine,myself|you:your,yours,yourself,yourselves|he:him,his,himself|she:her,hers,herself|it:its,itself|we:us,our,ours,ourselves|they:them,their,theirs,themselves|can:could,can't,couldn't,cannot|will:would,won't,wouldn't|shall:should,shouldn't|may:might`.split('|').forEach(g=>{const [b,f]=g.split(':');for(const x of f.split(','))m.set(x,b)});return m})();
 function lemmaKey(k){
+  k=S.words.get(k)?.senseOf||k
   const w=S.words.get(k);
   if(w&&!w.phrase&&w.lemma){const l=norm(w.lemma.trim().split(/[\s,;(]/)[0]||'');if(/^[a-z']+$/.test(l))return stem(IRR.get(l)||l)}
   const base=k.replace(/n't$/,'').replace(/'(s|re|ll|ve|d|m)$/,'');
@@ -479,7 +486,7 @@ function lemmaKey(k){
 }
 /* ---- word families: forms of one word (walk, walked, walking) that are being learned share one card and one
    schedule. A form marked «solo» is learned on its own; phrases and known words are never linked. ---- */
-function famKey(k,ignoreSolo){const w=S.words.get(k);if(w&&(w.phrase||(w.solo&&!ignoreSolo)))return 'k:'+k;return 'f:'+lemmaKey(k)}
+function famKey(k,ignoreSolo){const w=S.words.get(k);if(w&&(w.senseOf||w.phrase||(w.solo&&!ignoreSolo)))return 'k:'+k;return 'f:'+lemmaKey(k)}
 let famIdx={v:-1,m:null};
 function famMap(){if(famIdx.v!==vocabVer){const m=new Map();for(const w of S.words.values()){if((w.status||1)>=5)continue;const f=famKey(w.k);let a=m.get(f);if(!a)m.set(f,a=[]);a.push(w)}famIdx={v:vocabVer,m}}return famIdx.m}
 function siblings(k){const w=S.words.get(k);if(!w||(w.status||1)>=5)return [];return (famMap().get(famKey(k))||[]).filter(x=>x.k!==k)}
@@ -624,12 +631,31 @@ function webRecord(){
   // Every fragment consists solely of JSON.stringify output and fixed JSON syntax.
   return base.slice(0,-1)+',"lessons":'+c.lessons+',"words":'+c.words+',"kn":'+c.marks+'}'
 }
-function saveWarning(failed){
+// A suspended tab may miss storage events. Compare against the actual snapshot
+// loaded or last written here. Only shared clock counters can be merged safely.
+function compatibleSnapshot(raw,next){
+  if(!raw)return false
+  const incoming=JSON.parse(raw)
+  const content=record=>JSON.stringify(record,(key,value)=>{
+    if(key!=='days'||value!==record.days)return value
+    const days={}
+    for(const [date,{study,rsec,...rest}] of Object.entries(value)){
+      if(Object.keys(rest).length)days[date]=rest
+    }
+    return days
+  })
+  const snapshot=content(incoming)
+  if(snapshot!==content(JSON.parse(webSnapshot.raw||next))&&snapshot!==content(JSON.parse(next)))return false
+  for(const [date,row] of Object.entries(incoming.days||{}))StudyPlan.merge(date,row)
+  return true
+}
+function saveWarning(failed,conflict=false){
   let box=$('#saveAlert')
   if(!failed){if(box)box.remove();lsWarned=false;return}
   if(box)return
   box=document.createElement('aside');box.id='saveAlert';box.setAttribute('role','alert')
   box.innerHTML='<b>Не удалось сохранить последние изменения</b><span>Освободи место в браузере или скачай копию до закрытия страницы.</span><div class="row"><button id="safeExport" class="btn sm">Скачать копию</button><button class="btn sm" id="saveRetry">Повторить</button></div>'
+  if(conflict)box.querySelector('span').textContent='Данные изменились в другой вкладке. Скачай копию своих изменений и перезагрузи страницу.'
   document.body.append(box)
   $('#safeExport').onclick=exportJson
   $('#saveRetry').onclick=async()=>{if(await persistNow())toast('Изменения сохранены')}
@@ -670,7 +696,14 @@ function persistNow(){
     return nativeSaveChain;
   }
   try{
-    localStorage.setItem('lx2',webRecord())
+    let next=webRecord()
+    const raw=localStorage.getItem('lx2')
+    if(raw!==webSnapshot.raw){
+      if(!compatibleSnapshot(raw,next)){saveWarning(true,true);return Promise.resolve(false)}
+      next=webRecord()
+    }
+    localStorage.setItem('lx2',next)
+    webSnapshot.raw=next
     if(lsWarned)saveWarning(false)
     return Promise.resolve(true)
   }catch{
@@ -712,9 +745,17 @@ async function initLocal(){
   }
   mode='local';
   const pending=NATIVE?LS.get('lx-native-pending',null):null;
-  let data=NATIVE?(pending&&pending.data||window.__NATIVE_DATA||null):LS.get('lx2',null)||examples();
+  let data=NATIVE?(pending&&pending.data||window.__NATIVE_DATA||null):null
+  if(!NATIVE){
+    try{
+      const raw=localStorage.getItem('lx2')
+      data=raw===null?null:JSON.parse(raw)
+      if(raw===null||data&&typeof data==='object'&&!Array.isArray(data))webSnapshot.raw=raw
+    }catch{} // Never authorize a demo write over an unreadable record.
+  }
   if(!data){const old=LS.get('lx-data',null);
     if(old){data={lessons:old.lessons||{},words:old.words||{},kn:Object.fromEntries((old.known||[]).map(k=>[k,1])),prog:{},days:(old.stats&&old.stats.days)||{}}}}
+  if(!data&&!NATIVE)data=examples();
   const natL=NATIVE?(pending&&pending.lessons||window.__NATIVE_LESSONS||null):null;
   if(!data&&natL)data={};
   if(data){S.lessons=new Map(Object.entries(natL||data.lessons||{}));S.words=new Map(Object.entries(data.words||{}));S.kn=new Map(Object.entries(data.kn||{}));S.prog=data.prog||{};S.days=data.days||{}}
@@ -770,11 +811,13 @@ function pickVoice(){
 function voiceSelectHtml(){if(!voices.length)return '<span id="voiceSel" class="small muted">Голоса загружаются…</span>';return `<select id="voiceSel" aria-label="Голос" style="width:auto;max-width:100%;font-size:14px;padding:8px 10px">${voices.map(v=>`<option value="${esc(v.voiceURI)}" ${voice&&v.voiceURI===voice.voiceURI?'selected':''}>${esc(vLabel(v))}</option>`).join('')}</select>`}
 function bindVoiceSel(){const sel=$('#voiceSel');if(!sel||sel.tagName!=='SELECT')return;sel.onchange=()=>{voice=voices.find(v=>v.voiceURI===sel.value)||voice;LS.set('lx-voice',sel.value);stopReading();speak('This is how I sound when I read your texts.')}}
 if(NATIVE)pickVoice();else try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice;[300,1200,3000].forEach(ms=>setTimeout(()=>{if(!voices.length)pickVoice()},ms));addEventListener('pointerdown',()=>{if(!voices.length)pickVoice()},{once:true})}catch(e){}
-function speak(text,onend,speed=rate){
+function speak(text,onend,speed=rate,onAudible,onFailure){
+  if(reading?.settingsPage!=null)stopReading()
   if(NATIVE){
     const tok=++spkTok,params={...Studio.settings(),text,rate:speed,voice:voice&&voice.voiceURI}
-    if(!onend)NB.post('speak',params)
-    else NB.call('speak',params,180000).then(()=>{if(tok===spkTok)onend()}).catch(()=>{})
+    if(onAudible)return NB.call('speak',params,15000).then(()=>{if(tok===spkTok)onAudible()}).catch(()=>{})
+    else if(!onend)NB.post('speak',params)
+    else NB.call('speak',params,180000).then(()=>{if(tok===spkTok)onend()}).catch(()=>{if(tok===spkTok)onFailure?.()})
     return
   }
   const ss=window.speechSynthesis;if(!ss||!window.SpeechSynthesisUtterance){stopReading();toast('Озвучка недоступна на этом устройстве');return}
@@ -783,29 +826,60 @@ function speak(text,onend,speed=rate){
   if(replacing)ss.cancel();
   const begin=()=>{
     if(tok!==spkTok)return;
+    if(reading?.paused&&onend){reading.deferred=()=>{reading.deferred=null;begin()};return}
     const u=new SpeechSynthesisUtterance(text);u.lang=voice?voice.lang.replace('_','-'):'en-US';u.rate=speed;if(voice)u.voice=voice;
     curUtter=u;let done=false,wd=null;
-    u.onstart=u.onboundary=()=>{if(!done&&tok===spkTok&&reading){reading.started=true;StudyPlan.playback()}};
+    // Only an end event confirms completion. A slow or silent engine must
+    // never advance the sentence or earn page credit on a timer.
+    if(onFailure)wd=setTimeout(()=>u.onerror({error:"timeout"}),30000)
+    const reader=onend&&reading
+    if(reader){
+      reader.word=null
+      reader.resumeAt=offset=>speak(text.slice(offset),onend,speed)
+    }
+    const est=Math.max(3000,text.length*85/speed+2500)
+    let started=false
+    const check=()=>{
+      if(done||tok!==spkTok)return
+      if(reader?.paused||started&&ss.speaking){wd=setTimeout(check,1000);return}
+      done=true
+      stopReading()
+      StudyPlan.playbackEnded()
+      toast('Нет ответа от озвучки. Нажми «Слушать», чтобы повторить предложение.')
+    }
+    if(reader){reader.preparing=true;syncPlayer();wd=setTimeout(check,15000)}
+    u.onstart=u.onboundary=ev=>{
+      if(done||tok!==spkTok)return
+      if(onAudible){onAudible();onAudible=null}
+      if(!reader||reader!==reading)return
+      if(ev?.name==='word'&&Number.isInteger(ev.charIndex)&&ev.charIndex>=0&&ev.charIndex<text.length)
+        reader.word=ev.charIndex
+      if(!started){
+        started=reader.started=true
+        reader.engine='Браузер';reader.preparing=false;syncPlayer()
+        clearTimeout(wd);wd=setTimeout(check,est)
+      }
+      StudyPlan.playback()
+    };
     const fin=ev=>{if(done)return;if(ev&&ev.error&&/interrupted|canceled/.test(ev.error))return;done=true;clearTimeout(wd);if(tok===spkTok&&onend)onend()};
-    u.onend=fin;u.onerror=ev=>{
+    u.onend=ev=>{if(onFailure&&ev?.error)return u.onerror(ev);if(!done&&tok===spkTok&&!ev?.error)onAudible?.();fin(ev)};u.onerror=ev=>{
       if(done||tok!==spkTok)return
       done=true;clearTimeout(wd);stopReading()
+      if(onFailure)return onFailure()
+      if(reader)StudyPlan.playbackEnded()
       if(!/interrupted|canceled/.test(ev?.error||''))toast('Не удалось озвучить текст. Попробуй другой голос.')
     };
-    try{ss.speak(u)}catch(e){stopReading();toast('Озвучка недоступна');return}
-    const est=Math.max(3000,text.length*85/speed+2500);
-    const chk=()=>{if(done||tok!==spkTok)return;if(ss.speaking){wd=setTimeout(chk,1000);return}fin()};
-    wd=setTimeout(chk,est);
+    try{ss.speak(u)}catch(e){u.onerror({error:'synthesis-failed'})}
   };
   if(replacing)setTimeout(begin,40);else begin();
 }
-function stopReading(){clearPhraseWait();if(!reading)return;if(reading.warmed)Studio.prepareLocal([]);reading=null;pausedAt=playIdx;spkTok++;if(NATIVE)NB.post('stop');else try{speechSynthesis.cancel()}catch(e){}document.querySelectorAll('.sent.playing').forEach(x=>x.classList.remove('playing'));syncPlayer()}
+function stopReading(){stopSheetSpeech();clearPhraseWait();if(!reading)return;if(reading.warmed)Studio.prepareLocal([]);const held=reading.paused;reading=null;pausedAt=playIdx;spkTok++;if(NATIVE)NB.post('stop');else try{speechSynthesis.cancel();if(held)speechSynthesis.resume?.()}catch(e){}document.querySelectorAll('.sent.playing').forEach(x=>x.classList.remove('playing'));syncPlayer()}
 /* ---- player bar: the sentence being read is remembered, so «pause» then «play» continues from it ---- */
 let playIdx=-1,pausedAt=-1;
 const repeatOn=()=>LS.get('lx-repeat',false);
 const autoPages=()=>LS.get('lx-auto-pages',false)===true
 function probeReaderAudio(){
-  if(!reading?.started||phraseWait)return
+  if(!reading?.started||reading.paused||phraseWait)return
   const now=performance.now()
   if(now-(reading.probeAt??-Infinity)<5000)return
   reading.probeAt=now
@@ -857,8 +931,22 @@ function showSpokenSentence(i){
 }
 function matchingQueue(id){return !!reading&&(id===undefined||id===reading.queue)}
 window.__spk={
-  onSent(i,id){
+  onNoVoice(id){
     if(!matchingQueue(id))return
+    audioPageEnd(reading,false)
+    toast('Нет доступного английского голоса. Проверь голоса в настройках устройства.')
+  },
+  wordFailed(id){if(matchingQueue(id)&&reading.paused&&sheet?.preview)wordAudioNote('Не удалось озвучить слово. Страница на паузе.')},
+  onFallback(id){
+    if(!matchingQueue(id))return
+    reading.fallback=true;reading.engine='';reading.preparing=true;reading.started=false
+    delete reading.pendingSentence
+    syncPlayer()
+  },
+  onSent(i,id,engine){
+    if(!matchingQueue(id)||reading.fallback&&engine!=='Apple')return
+    if(engine)reading.engine=engine
+    if(reading.paused){reading.pendingSentence=i;return}
     reading.preparing=false;reading.started=true
     StudyPlan.playback();showSpokenSentence(i)
     if(autoPages()&&NATIVE&&StudyPlan.foreground()&&Studio.settings().tts==='Kokoro'&&!reading.warmed){
@@ -869,8 +957,8 @@ window.__spk={
       }
     }
   },
-  onPulse(id){if(matchingQueue(id)&&reading.started)StudyPlan.playback()},
-  onEnd(done,id){if(matchingQueue(id))audioPageEnd(reading,done)}
+  onPulse(id){if(matchingQueue(id)&&!reading.paused&&reading.started)StudyPlan.playback()},
+  onEnd(done,id){if(matchingQueue(id)){if(reading.paused)reading.pendingEnd=done;else audioPageEnd(reading,done)}}
 }
 const speakable=e=>/[A-Za-z0-9]/.test(e.textContent);
 const PB_PLAY='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>',PB_PAUSE='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
@@ -879,12 +967,48 @@ function syncPlayer(){
   const p=$('#player');if(!p)return;const on=view==='read'&&mode!=='loading'&&!!curLesson&&S.lessons.has(curLesson)&&spans.length>0;
   p.hidden=!on;document.body.classList.toggle('has-player',on);if(!on)return;
   const ids=pageSents(),pos=ids.indexOf(playIdx);
-  const b=$('#pbPlay');b.innerHTML=reading?PB_PAUSE:PB_PLAY;b.setAttribute('aria-label',reading?'Пауза':'Слушать');
-  $('#pbInfo').textContent=reading?.preparing?'Готовлю звук…':ids.length?(pos<0?`${ids.length} предл. на странице`:`Предложение ${pos+1} из ${ids.length}`):'';
+  const b=$('#pbPlay');b.innerHTML=reading&&!reading.paused?PB_PAUSE:PB_PLAY;b.setAttribute('aria-label',reading?.paused?'Продолжить':reading?'Пауза':'Слушать');
+  $('#pbInfo').textContent=reading?.paused?'На паузе':reading?.preparing?'Готовлю звук…':ids.length?(pos<0?`${ids.length} предл. на странице`:`Предложение ${pos+1} из ${ids.length}`):'';
+  const label=$('#pbVoice'),cfg=Studio.settings()
+  let status=reading?.engine||''
+  if(reading?.fallback||status==='Apple'&&reading.requested!=='Apple'){
+    const reason=reading.requested==='Kokoro'?'Kokoro недоступен':'Выбранный голос недоступен'
+    status=reason+' · '+(status||'пробую Apple…')
+  }else if(status==='Браузер'&&cfg.tts==='Kokoro')status='Браузер · Kokoro доступен в приложении'
+  if(reading?.queue&&(reading.requested!==cfg.tts||reading.voiceID!==cfg.voiceID))
+    status+=(status?' · ':'')+'Новый голос со следующего запуска'
+  if(label.textContent!==status)label.textContent=status
   $('#pbRate').textContent=rate+'×';
 }
 function playToggle(){
-  if(reading){stopReading();StudyPlan.playbackEnded();return}
+  if(reading){
+    const token=reading,ss=window.speechSynthesis
+    if(token.paused)stopSheetSpeech()
+    token.paused=!token.paused
+    if(phraseWait)phraseWait.schedule()
+    else if(NATIVE)NB.post(token.paused?'pauseReader':'resumeReader',{queue:token.queue})
+    else if(token.restartWord){
+      const restart=token.restartWord
+      delete token.restartWord
+      restart()
+    }else if(ss?.pause&&ss.resume){
+      if(token.paused)ss.pause()
+      else ss.resume()
+    }else if(token.paused&&token.word!=null&&token.resumeAt){
+      // A real word boundary, relative to this utterance, not an elapsed-time estimate.
+      const offset=token.word,resume=token.resumeAt
+      token.restartWord=()=>resume(offset)
+      spkTok++
+      ss.cancel()
+    }else{stopReading();StudyPlan.playbackEnded();return}
+    StudyPlan.sync();syncPlayer()
+    if(!token.paused&&reading===token){
+      if(token.pendingSentence!=null){window.__spk.onSent(token.pendingSentence,token.queue,token.engine);delete token.pendingSentence}
+      if(token.pendingEnd!=null)audioPageEnd(token,token.pendingEnd)
+      else token.deferred?.()
+    }
+    return
+  }
   closeSheet();const ids=pageSents();if(!ids.length)return;
   /* a fresh start reads the page from its first sentence; after a pause it goes on from the paused one */
   readFrom(oneSent()?+oneSent().dataset.i:ids.includes(pausedAt)?pausedAt:ids[0]);
@@ -902,10 +1026,12 @@ function clearPhraseWait(){
 function betweenPhrases(token,action){
   if(reading!==token)return
   clearPhraseWait()
-  const at=performance.now()
+  let at=performance.now(),heldAt=null
   function schedule(){
     clearPhraseWait()
     if(reading!==token)return
+    if(token.paused){heldAt??=performance.now();phraseWait={schedule};return}
+    if(heldAt!==null){at+=performance.now()-heldAt;heldAt=null}
     const left=phraseGap()*1000-(performance.now()-at)
     if(left<=0){action();return}
     phraseWait={schedule,timer:setTimeout(schedule,Math.ceil(left))}
@@ -916,6 +1042,8 @@ function playLine(token,i,text){
   let repeat=repeatOn()
   function end(){
     if(reading!==token)return
+    if(token.paused){token.deferred=end;return}
+    token.deferred=null
     if(repeat){
       repeat=false
       betweenPhrases(token,()=>speak(text,end))
@@ -940,7 +1068,7 @@ function bindPhraseGap(){
   function change(n){
     const was=phraseGap()
     if(n===was){draw(was);return}
-    if(!LS.set('lx-studio',{...Studio.settings(),gap:n})){
+    if(!LS.set('lx-studio',{...LS.get('lx-studio',{}),gap:n})){
       draw(was);toast('Не удалось сохранить паузу. Освободи место в хранилище.');return
     }
     draw(n)
@@ -953,6 +1081,7 @@ function bindPhraseGap(){
   draw(phraseGap())
 }
 function readFrom(i,full=i===pageSents()[0]){
+  if(reading?.paused)stopReading()
   clearPhraseWait()
   const sents=Array.from(document.querySelectorAll('#text .sent'))
   const node=sents.find(e=>+e.dataset.i===i)
@@ -968,16 +1097,17 @@ function readFrom(i,full=i===pageSents()[0]){
   if(NATIVE&&!pgEl.hidden){   /* the whole rest of the page goes to native speech at once */
     const items=[...pgEl.querySelectorAll('.sent')].filter(e=>+e.dataset.i>=i&&speakable(e)).map(e=>({i:+e.dataset.i,text:e.textContent}));
     if(!items.length){stopReading();return}
-    reading={preparing:Studio.settings().tts==='Kokoro',full,queue:++spkTok};playIdx=items[0].i;syncPlayer();
-    NB.post('speakQueue',{...Studio.settings(),items,queue:reading.queue,rate,voice:voice&&voice.voiceURI,repeat:repeatOn(),title:(S.lessons.get(curLesson)||{}).title||'Лексика'});
-    if(!reading.preparing)window.__spk.onSent(items[0].i);return}
+    const cfg=Studio.settings()
+    reading={preparing:true,requested:cfg.tts,voiceID:cfg.voiceID,full,queue:++spkTok};playIdx=items[0].i;syncPlayer();
+    NB.post('speakQueue',{...cfg,items,queue:reading.queue,rate,voice:voice&&voice.voiceURI,repeat:repeatOn(),title:(S.lessons.get(curLesson)||{}).title||'Лексика'});
+    return}
   const token={full};reading=token;playIdx=i;syncPlayer();
   if(LS.get('lx-onesent',false)){oneIdx=pageSentEls().indexOf(node);applyModes()}
   sents.forEach(x=>x.classList.remove('playing'));node.classList.add('playing');
   const r=node.getBoundingClientRect();if(r.top<readingEdge()||r.bottom>innerHeight*0.6)node.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   playLine(token,i,node.textContent)
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&!NATIVE)stopReading()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!NATIVE&&!reading?.paused)stopReading()});
 
 /* ================= Claude ================= */
 function sampleError(e){
@@ -1253,6 +1383,8 @@ const paths={
 }
 function glyph(k){return '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>'}
 function jump(target){
+ // A second tap can return to the visible tab before the pending hashchange.
+ if(view===target&&location.hash&&location.hash!=='#'+target)location.hash=target
  if(view!==target)location.hash=target
  else if(target==='grammar')$('#gramLayer iframe')?.contentWindow?.courseHome?.()
  else{Studio.close();renderView();scrollTo(0,0)}
@@ -1265,12 +1397,12 @@ function dashboard(queue=dueKeys()){
  $('#prefs').onclick=()=>jump('settings')
  const row=(icon,title,sub,route)=>'<button class="hub-row" data-route="'+route+'"><i>'+glyph(icon)+'</i><span><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></span>'+glyph('arrow')+'</button>'
  const progress=lesson?readPct(curLesson):0
- v.innerHTML='<div class="eyebrow">'+esc(new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}))+' · Лексика 1.9</div>'+
+ v.innerHTML='<div class="eyebrow">'+esc(new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}))+' · Лексика 2.0</div>'+
  '<button class="focus-card" id="resume"><small>'+(lesson?'Чтение · '+progress+'%'+(r.rsec?' · сегодня '+StudyActivity.time(r.rsec*1000):''):'Библиотека')+'</small><strong>'+esc(lesson?.title||'Выбери текст')+'</strong><span>'+(lesson?(progress===100?'Открыть снова':progress||S.prog[curLesson]?.pos?'Продолжить':'Читать'):'К текстам')+glyph('arrow')+'</span></button>'+
  '<h2 class="section-name">Занятия</h2><div class="stack">'+
  row('grammar','Грамматика',info.title||'Курс от A1 до C2','grammar')+
  row('words','Карточки',session?'Продолжить · '+session.i+' из '+session.q.length:count?'К повторению · '+count:'Открыть колоду','cards')+
- row('practice','Практика',StudyPlan.caption(),'practice')+'</div>'+
+ row('practice','Практика · Понять на слух',StudyPlan.caption(),'practice')+'</div>'+
  '<h2 class="section-name">За сегодня</h2><button class="daily" data-route="progress"><span><b>'+fmtN(r.read||0)+'</b>слов прочитано</span><span><b>'+(r.reviews||0)+'</b>карточек</span><span><b>'+(g.n||0)+' / '+(g.goal||20)+'</b>грамматика</span>'+glyph('arrow')+'</button>'
  $('#resume').onclick=()=>lesson?openLesson(curLesson):jump('library')
  v.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>jump(b.dataset.route))
@@ -1281,12 +1413,24 @@ function preferences(){
  $('#view').replaceChildren(box)
  $('#title').textContent='Настройки'
  $('#topActions').innerHTML='<button class="btn sm" id="homeButton">Готово</button>'
- $('#homeButton').onclick=()=>jump('today')
+ $('#homeButton').onclick=()=>jump(reading?.paused?'read':'today')
  box.querySelector('h2').textContent='Оформление и чтение'
  box.insertAdjacentHTML('beforebegin','<button class="hub-row" id="apiPrefs"><i>'+glyph('practice')+'</i><span><b>Голос и ИИ</b><small>Озвучка, ключи, бюджет и FSRS</small></span>'+glyph('arrow')+'</button>')
  $('#apiPrefs').onclick=Studio.config
  box.insertAdjacentHTML('beforebegin','<button class="hub-row" id="backupPrefs"><i>'+glyph('progress')+'</i><span><b>Скачать резервную копию</b><small>Тексты, слова и грамматика · JSON</small></span></button>')
  $('#backupPrefs').onclick=exportJson
+ box.insertAdjacentHTML('beforebegin','<button class="btn" id="impJson">Выбрать копию для просмотра</button>')
+ $('#impJson').onclick=chooseBackup
+ $('#title').tabIndex=-1
+ $('#title').focus({preventScroll:true})
+ if(wordAnswers().length){
+  box.insertAdjacentHTML('beforeend','<button class="btn" id="clearWordAI">Очистить кеш ИИ для слов</button>')
+  $('#clearWordAI').onclick=()=>{
+   if(!confirm('Удалить локальные объяснения и ответы ИИ для слов и фраз? Переводы и прогресс останутся.'))return
+   try{localStorage.removeItem(wordAIStore);$('#clearWordAI').remove();toast('Кеш ИИ для слов очищен')}
+   catch{toast('Не удалось очистить кеш')}
+  }
+ }
 }
 let grammarRoute=''
 function openWorkshop(target){
@@ -1327,7 +1471,10 @@ function pageTools(){
  }
 }
 
-addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEWS.includes(v)&&v!==view){StudyPlan.leave();if(view==='read')savePos(true);if(view==='grammar')$('#gramLayer iframe')?.contentWindow?.leaveCourse?.();Studio.close(true);view=v;stopReading();closeSheet();persistNow();renderView();if(view!=='read')scrollTo(0,0)}});
+addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEWS.includes(v)&&v!==view){StudyPlan.leave();if(view==='read')savePos(true);if(view==='grammar')$('#gramLayer iframe')?.contentWindow?.leaveCourse?.();const hold=reading?.paused&&['read','today','settings'].includes(v)&&
+    (view==='read'||reading.settingsPage!=null&&reading.lesson===curLesson)
+ if(hold&&view==='read'){reading.settingsPage=pageIdx;reading.lesson=curLesson}
+ Studio.close(true,hold);view=v;if(!hold)stopReading();closeSheet();persistNow();renderView();if(view!=='read')scrollTo(0,0)}});
 const navHost=$('nav.tabs .in'),oldBadge=$('#dueBadge')
 navHost.innerHTML=Object.entries({today:'Сегодня',library:'Чтение',grammar:'Грамматика',words:'Слова',practice:'Практика'}).map(([k,l])=>'<button data-go="'+k+'" '+(k==='grammar'?'id="gramTab"':'')+'>'+glyph(k)+l+'</button>').join('')
 navHost.querySelector('[data-go="words"]').append(oldBadge)
@@ -1347,6 +1494,9 @@ function gramInfo(){
   let g=null;try{g=window.__NATIVE_GRAMMAR}catch(e){}
   if(!g||typeof g!=='object')g=LS.get('gr1',null);
   const t=today();let due=0;if(g)for(const v of Object.values(g.items||{}))if(v&&v.d<=t)due++;
+  const run=g?.reviewRun;
+  if(run?.day===t&&Array.isArray(run.q)&&Number.isInteger(run.i)&&Number.isInteger(run.total)&&due===Math.max(0,run.total-run.i))
+    due+=Math.max(0,run.q.length-Math.max(run.i,run.total));
   const d=(g&&g.days&&g.days[t])||{};return {due,n:d.n||0,goal:(g&&g.goal)||20,started:!!(g&&Object.keys(g.items||{}).length)};
 }
 function renderToday(){
@@ -1386,7 +1536,7 @@ function renderToday(){
       </ol><div class="row"><button class="btn sm" id="scTest">Проверить связь</button><span class="small muted" id="scRes"></span></div></div>`:''}`:''}
       <div class="setrow"><span>Нажатие на слово сразу добавляет его в изучаемые<div class="d">Если выключить, слово добавится, только когда выберешь ему уровень.</div></span><button class="sw" data-sw="lx-autolingq" aria-pressed="${autoLingq()}" aria-label="Сразу добавлять слово в изучаемые"></button></div>
     </div>`;
-  document.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>{const k=b.dataset.next;if(k==='grammar'){const gt=document.getElementById('gramTab');if(gt)gt.click()}else location.hash=k});
+  document.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>{const k=b.dataset.next;if(k==='grammar'){openWorkshop('reviewPlan')}else location.hash=k});
   document.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{LS.set('lx-theme',b.dataset.th);applyTheme();preferences()});
   document.querySelectorAll('[data-ai]').forEach(b=>b.onclick=()=>{LS.set('lx-ai',b.dataset.ai);preferences()});
   document.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>{LS.set(b.dataset.sw,b.getAttribute('aria-pressed')!=='true');preferences()});
@@ -1414,14 +1564,14 @@ function oneFormEach(keys){const seen=new Set();return keys.filter(k=>{const f=f
 const newCap=()=>LS.get('lx-newcap',20);
 function newLeft(){const c=newCap();return c?Math.max(0,c-((S.days[today()]||{}).nw||0)):Infinity}
 function dueKeys(){const now=Date.now(),old=[],fresh=[],known=[];
-  for(const w of S.words.values()){const st=w.status||1;if(!ReaderWords.usable(w.tr)||st<0||!isDue(w,now))continue;if(st>=5){if(!w.phrase||w.memory)known.push(w)}else if(w.last)old.push(w);else fresh.push(w)}
+  for(const w of S.words.values()){const st=w.status||1;if(!ReaderWords.usable(w.tr)||st<0||!isDue(w,now))continue;if(st>=5){if(!w.phrase||w.memory||w.due>0)known.push(w)}else if(w.last)old.push(w);else fresh.push(w)}
   old.sort((a,b)=>(a.due||0)-(b.due||0));fresh.sort((a,b)=>(a.created||0)-(b.created||0));known.sort((a,b)=>(a.due||0)-(b.due||0));
   const nl=newLeft(),seen=new Set(),out=[];let nf=0;
   const add=w=>{const f=famKey(w.k,false);if(seen.has(f))return false;seen.add(f);out.push(w.k);return true};
   for(const w of old)add(w);for(const w of fresh){if(nf>=nl)break;if(add(w))nf++}for(const w of known.slice(0,15))add(w);
   return out}
 function waitingNew(){let n=0;const now=Date.now();for(const w of S.words.values())if((w.status||1)<5&&!w.last&&isDue(w,now)&&ReaderWords.usable(w.tr))n++;return Math.max(0,n-(newLeft()===Infinity?n:newLeft()))}
-function updateBadge(){const queue=mode==='loading'?[]:dueKeys(),n=queue.length;const b=$('#dueBadge');b.hidden=!n;b.textContent=n>99?'99+':n;return queue}
+function updateBadge(){armRetry();const queue=mode==='loading'?[]:dueKeys(),n=queue.length;const b=$('#dueBadge');b.hidden=!n;b.textContent=n>99?'99+':n;return queue}
 
 function renderView(){
   document.querySelectorAll('nav.tabs button').forEach(b=>{if(b.dataset.go===(TAB_OF[view]||view))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
@@ -1431,7 +1581,10 @@ function renderView(){
   const queue=updateBadge();
   document.body.classList.toggle('courseOn',view==='grammar')
   document.body.classList.toggle('practiceOn',view==='practice')
-  if($('#gramLayer'))$('#gramLayer').hidden=view!=='grammar'
+  if($('#gramLayer')){
+    if(view!=='grammar')AiFold.close($('#gramLayer iframe')?.contentDocument)
+    $('#gramLayer').hidden=view!=='grammar'
+  }
   if(view==='grammar'||view==='practice')v.replaceChildren()
   ;({today:dashboard,grammar:grammarScreen,practice:practiceScreen,settings:preferences,library:renderLibrary,book:renderBook,read:renderReader,words:renderWords,cards:renderCards,progress:renderProgress})[view](queue);
   pageTools();syncPlayer();StudyPlan.sync();
@@ -1644,6 +1797,8 @@ function showPage(i,anchor){
   clearTimeout(posTimer)
   pageIdx=Math.max(0,Math.min(pages.length-1,i))
   spans=ReaderText.mount(parsed,pages[pageIdx])
+  const entry=spans[anchor-pages[pageIdx].from]||spans[0]
+  if(entry)entry.tabIndex=0
   pageMs=0
   if(!reading){playIdx=-1;pausedAt=-1}
   const last=pageIdx===pages.length-1,pg=$('#pager'),eb=$('#endbox');
@@ -1796,7 +1951,10 @@ function applyModes(){
     $('#oneBar').classList.toggle('without-translation',$('#oTr').hidden)
     $('#oPlay').setAttribute('aria-label','Озвучить предложение')
     $('#oCounter').textContent=a.length?'Предложение '+(oneIdx+1)+' из '+a.length:''
+    const current=a[oneIdx]
+    if(current&&!current.querySelector('.w[tabindex="0"]'))wordEntry(current.querySelector('.w'))
   }else oneIdx=-1
+  box.inert=hide
   $('#endbox').hidden=!finishedVisit&&(!last||one&&a.length>0)
   $('#pager').hidden=finishedVisit||pages.length<2||one&&a.length>0
   if(one||finishedVisit)$('#pgHint').hidden=true
@@ -1824,12 +1982,13 @@ function oneStep(d){
 }
 /* ---- a page explained in one go: the words tapped on it and idioms worth knowing ---- */
 function pageKey(){return 'lx-pexp-'+curLesson+'-'+pageIdx}
-function renderPageAI(){const box=$('#pageAI');if(!box)return;const t=LS.get(pageKey(),null);
-  box.innerHTML=t?`<div class="panel"><h2>Разбор страницы</h2><div class="explain">${esc(t)}</div><button class="linkbtn" id="pxAgain">Разобрать заново</button></div>`
+function renderPageAI(fresh=false){const box=$('#pageAI');if(!box)return;const t=LS.get(pageKey(),null);
+  box.innerHTML=AiFold.has(t)?`<div class="panel"><h2>Разбор страницы</h2>${AiFold.text(t,fresh)}${canAsk()?'<button class="linkbtn" id="pxAgain">Разобрать заново</button>':''}</div>`
     :`<button class="btn" id="pxGo">Разобрать страницу с Claude</button><div class="small muted" style="margin-top:6px">Одним запросом: слова, которые ты нажимал на этой странице, и обороты, которые легко понять неправильно.</div>`;
+  if(!canAsk()&&!AiFold.has(t))box.innerHTML=''
   const go=$('#pxGo')||$('#pxAgain');if(go)go.onclick=pageExplain}
 async function pageExplain(){
-  const pg=pages[pageIdx];if(!pg)return;const b=$('#pxGo')||$('#pxAgain');if(b){b.disabled=true;b.innerHTML='<span class="spin"></span> '+(canAI()?'Разбираю…':'Жду Claude…')}
+  const pg=pages[pageIdx],key=pageKey();if(!pg)return;const b=$('#pxGo')||$('#pxAgain');if(b){b.disabled=true;b.innerHTML='<span class="spin"></span> '+(canAI()?'Разбираю…':'Жду Claude…')}
   const text=[...pg.el.querySelectorAll('.sent')].map(e=>e.textContent).join(' ').replace(/\s+/g,' ').slice(0,4000);
   const mine=[...new Set([...pg.el.querySelectorAll('.w')].map(e=>e.dataset.k))].filter(k=>{const st=statusOf(k);return st>=1&&st<=4}).slice(0,25);
   try{const t=await ask(`Ты объясняешь английский русскоязычному ученику уровня A2–B1, который читает трудную книгу. Вот страница:
@@ -1840,8 +1999,9 @@ ${mine.length?`Слова, которые он сейчас учит: ${mine.joi
 1) ${mine.length?'каждое из этих слов — что оно значит именно здесь (одна строка на слово);':'5–8 самых трудных слов страницы — что значат здесь (одна строка на слово);'}
 2) 2–4 оборота, идиомы или конструкции этой страницы, которые легко понять неправильно, — с объяснением;
 3) одной-двумя фразами, что происходит на странице.`);
-    LS.set(pageKey(),t)}catch(err){const m=askErr(err);if(m)toast(m)}
-  renderPageAI()}
+    LS.set(key,AiFold.checked(t))
+    if(b.isConnected&&key===pageKey())renderPageAI(true)
+  }catch(err){const m=askErr(err);if(m)toast(m);if(b.isConnected)renderPageAI()}}
 /* ---- a chapter that is too hard: say so, and offer a simpler retelling first ---- */
 function hardNote(l){
   if(!l||l.retell)return '';const cov=coverage([curLesson]),off=LS.get('lx-hardoff',{});
@@ -1877,7 +2037,9 @@ async function translateLine(text,signal){
   return r.text.trim()
 }
 function renderReader(){
-  stopReading();
+  const heldPage=reading?.settingsPage
+  if(heldPage==null)stopReading()
+  else delete reading.settingsPage
   const l=curLesson&&S.lessons.get(curLesson);
   if(!l){$('#title').textContent='Чтение';$('#view').innerHTML='<div class="empty">Выбери текст в библиотеке.</div>';spans=[];return}
   $('#title').textContent=l.title;
@@ -1908,18 +2070,20 @@ function renderReader(){
     ${IS_IOS&&!NATIVE&&voices.length&&vScore(voices[0])<2&&!LS.get('lx-tts-tip-off',false)?'<div class="note" id="ttsTip">Нужен живой голос (Ava Premium)? iOS не даёт его веб-страницам, но можно слушать через систему: включи «Проговаривание экрана» в Настройки → Универсальный доступ → Устный контент, выбери там Ava (Premium) и проведи двумя пальцами вниз от верхнего края экрана. <button class="btn ghost sm" id="ttsTipOff">Понятно</button></div>':''}
     ${parsed.story?'<div class="reader-language"><span>'+parsed.story.level+' · С переводом</span><button class="btn sm" id="readBilingual" aria-pressed="false">Показать перевод</button></div>':''}
     ${ReaderText.tools()}
-    <div class="text" id="text" style="--fs:${fs}px"></div>
+    <div class="text" id="text" role="group" aria-label="Текст для чтения" aria-describedby="wordHelp" style="--fs:${fs}px"></div>
+    <div id="wordHelp" class="small muted">← → слова · Enter / пробел — перевод</div>
     <div class="onebar" id="oneBar" hidden><button class="btn" id="oPrev" aria-label="Предыдущее предложение">←</button><button class="btn" id="oPlay">▶</button><button class="btn" id="oTr">Перевод</button><button class="btn primary" id="oNext" aria-label="Следующее предложение">→</button><div id="oCounter" class="small muted"></div><div class="small muted" id="oTrText" role="status"></div></div>
     <div class="pager" id="pager" hidden></div>
     ${parsed.total?'<button class="pr-entry" id="pagePractice"><span><b>Практика по странице</b><small id="pagePracticeNote">Пропуски, порядок слов и диктант</small></span>'+glyph('arrow')+'</button>':''}
-    ${canAsk()?'<div id="pageAI"></div>':''}
+    <div id="pageAI"></div>
     <span class="small muted" id="pgHint" hidden>${autoKnown()?'«Далее» засчитывает слова страницы как прочитанные и отмечает её синие слова как известные. Отменить можно сразу после нажатия.':'«Далее» засчитывает слова страницы как прочитанные. Синие слова остаются синими, пока не отметишь их сам.'} Страницы можно листать и свайпом.</span>
     <div class="endbox" id="endbox"><div class="stats" id="rStats"></div>
-      ${canAsk()?'<div id="quizBox"></div>':''}
+      <div id="quizBox"></div>
       <div class="row"><button class="btn primary" id="finish"></button>${nx?`<button class="btn" id="nextL">Следующий урок →</button>`:''}</div>
       <span class="small muted">${autoKnown()?'Засчитается эта страница. Новые слова на ней станут известными. Действие можно отменить.':'Засчитается эта страница. Уровни слов не изменятся.'}</span></div>`;
   const pos0=Math.max(0,Math.min(parsed.total-1,(S.prog[curLesson]||{}).pos??LS.get('lx-pos',{})[curLesson]??0))
-  showPage(pageOf(pos0),pos0);ReaderText.bind()
+  showPage(heldPage??pageOf(pos0),pos0);ReaderText.bind()
+  if(heldPage!=null)showSpokenSentence(playIdx)
   if($('#readBilingual'))$('#readBilingual').onclick=()=>{
     const next=!LS.get('lx-parallel',false)
     LS.set('lx-parallel',next);applyModes()
@@ -1974,7 +2138,7 @@ function renderReader(){
   renderQuiz();
   $('#ttsTipOff')&&($('#ttsTipOff').onclick=()=>{LS.set('lx-tts-tip-off',true);$('#ttsTip').remove()});
   $('#nextL')&&($('#nextL').onclick=()=>openLesson(nx));
-  attachSelection($('#text'));
+  attachSelection($('#text'));fitReadingViewport();
   if(LS.get('lx-rset',false))$('#rset').open=true;
   LS.set('lx-opens',LS.get('lx-opens',0)+1);
   // restore position
@@ -1989,16 +2153,22 @@ function renderReader(){
 }
 /* ---- questions on a chapter: Claude asks, the learner answers in English, Claude checks meaning and English ---- */
 function quizKey(){return 'lx-quiz-'+curLesson}
-function renderQuiz(){
+function renderQuiz(fresh=false){
   const box=$('#quizBox');if(!box)return;const q=LS.get(quizKey(),null);
+  if(!canAsk()&&!AiFold.has(q?.fb)){box.innerHTML='';return}
   if(!q){box.innerHTML=`<div class="panel quiz"><h2>Проверь понимание</h2><div class="small muted">Claude задаст 4 вопроса по этому тексту. Отвечай по-английски, коротко; он проверит и смысл, и ошибки.</div><button class="btn" id="qzMake">Получить вопросы</button></div>`;
     $('#qzMake').onclick=makeQuiz;return}
   box.innerHTML=`<div class="panel quiz"><h2>Вопросы по тексту</h2>${q.items.map((x,i)=>`<div class="field"><label for="qa${i}">${i+1}. <span class="en">${esc(x)}</span></label><textarea id="qa${i}" rows="2" placeholder="Ответ по-английски">${esc((q.ans||[])[i]||'')}</textarea></div>`).join('')}
     <div class="row"><button class="btn primary" id="qzCheck">Проверить ответы</button><button class="btn ghost sm" id="qzNew">Другие вопросы</button></div>
-    ${q.fb?`<div class="explain">${esc(q.fb)}</div>`:''}</div>`;
+    ${AiFold.text(q.fb,fresh)}</div>`;
+  if(!canAsk()){
+    box.querySelector('.row').remove()
+    box.querySelectorAll('textarea').forEach(input=>input.readOnly=true)
+    return
+  }
   q.items.forEach((_,i)=>{$('#qa'+i).oninput=e=>{const c=LS.get(quizKey(),q);c.ans=c.ans||[];c.ans[i]=e.target.value;LS.set(quizKey(),c)}});
   $('#qzNew').onclick=()=>{LS.set(quizKey(),null);makeQuiz()};
-  $('#qzCheck').onclick=async()=>{const b=$('#qzCheck');const c=LS.get(quizKey(),q);const ans=q.items.map((_,i)=>$('#qa'+i).value.trim());if(!ans.some(Boolean)){$('#qa0').focus();return}
+  $('#qzCheck').onclick=async()=>{const b=$('#qzCheck'),key=quizKey();const c=LS.get(key,q);const ans=q.items.map((_,i)=>$('#qa'+i).value.trim());if(!ans.some(Boolean)){$('#qa0').focus();return}
     b.disabled=true;b.innerHTML='<span class="spin"></span> '+(canAI()?'Проверяю…':'Жду Claude…');
     try{c.ans=ans;c.fb=await ask(`Ты преподаватель английского. Ученик (родной русский, уровень A2–B1) прочитал текст и ответил по-английски на вопросы.
 Текст:
@@ -2006,9 +2176,8 @@ ${chapterText()}
 
 ${q.items.map((x,i)=>`Вопрос ${i+1}: ${x}\nОтвет: ${ans[i]||'(нет ответа)'}`).join('\n\n')}
 
-Ответь по-русски, без markdown, по каждому вопросу: верно ли по смыслу (если нет — что на самом деле в тексте); ошибки в английском «было → стало»; затем одной строкой общий вывод.`);LS.set(quizKey(),c)}
-    catch(err){const m=askErr(err);if(m)toast(m)}
-    renderQuiz()};
+Ответь по-русски, без markdown, по каждому вопросу: верно ли по смыслу (если нет — что на самом деле в тексте); ошибки в английском «было → стало»; затем одной строкой общий вывод.`);AiFold.checked(c.fb);if(b.isConnected){LS.set(key,c);renderQuiz(true)}}
+    catch(err){const m=askErr(err);if(m)toast(m);if(b.isConnected)renderQuiz()}};
 }
 function chapterText(){const l=S.lessons.get(curLesson);return String(l&&l.text||'').slice(0,12000)}
 async function makeQuiz(){
@@ -2045,8 +2214,12 @@ function paintWords(){
     for(let i=0;i<keys.length;i++){const cands=byFirst.get(keys[i]);if(!cands)continue;
       for(const t of cands){let ok=true;for(let j=1;j<t.length;j++)if(keys[i+j]!==t[j]||spans[i+j]?.parentElement!==spans[i].parentElement){ok=false;break}
         if(ok){const pk=t.join(' ');for(let j=0;j<t.length;j++)(inPh[i+j]||(inPh[i+j]=[])).push(pk)}}}}
-  const selK=sheet&&!sheet.phrase?sheet.k:null;
-  spans.forEach((el,i)=>{const s=statusOf(el.dataset.k);const c='w s'+s+(inPh[i]?' ph':'')+(selK===el.dataset.k?' sel':'')+(el.classList.contains('pick')?' pick':'');
+  const selK=sheet&&!sheet.phrase?(S.words.get(sheet.k)?.senseOf||sheet.k):null;
+  spans.forEach((el,i)=>{
+    const key=el.dataset.k
+    const id=otherSenses(key)?senseAt(key,parsed.sentences[+el.closest('.sent').dataset.i]):key
+    const s=statusOf(id)
+    const c='w s'+s+(inPh[i]?' ph':'')+(selK===el.dataset.k?' sel':'')+(el.classList.contains('pick')?' pick':'');
     if(el.className!==c)el.className=c;const ph=inPh[i]?inPh[i].join('|'):'';if((el.dataset.ph||'')!==ph){if(ph)el.dataset.ph=ph;else delete el.dataset.ph}});
 }
 function renderReaderStats(){
@@ -2073,8 +2246,37 @@ function rangeInfo(i,j){
   const disp=fragment.textContent.replace(/\s+/g,' ').trim();
   return {k:phraseKey(disp),disp,ctx,si,phrase:true,range:[i,j]};
 }
-function openRange(i,j){const r=rangeInfo(i,j);openSheet(r.k,r.disp,r.ctx,r.si,r.phrase,r.ph,r.range)}
+function wordEntry(word){
+  if(!word||word.tabIndex===0)return
+  const old=$('#text .w[tabindex="0"]')
+  if(old)old.tabIndex=-1
+  word.tabIndex=0
+}
+function openRange(i,j){wordEntry(spans[i]);const r=rangeInfo(i,j);openSheet(r.k,r.disp,r.ctx,r.si,r.phrase,r.ph,r.range)}
 function attachSelection(box){
+  box.addEventListener('focusin',e=>{
+    const word=e.target.closest('.w')
+    if(!word||!word.matches(':focus-visible'))return
+    const r=word.getBoundingClientRect()
+    const bottom=Math.min($('#wordHelp').getBoundingClientRect().top||innerHeight,$('#player').getBoundingClientRect().top||innerHeight)
+    if(r.top<readingEdge()+4||r.bottom>bottom-4)word.scrollIntoView?.({block:'center'})
+  })
+  box.addEventListener('keydown',e=>{
+    const w=e.target.closest('.w')
+    if(!w||e.altKey||e.ctrlKey||e.metaKey||sheet)return
+    const i=+w.dataset.n
+    if(e.key==='Enter'||e.key===' '){
+      e.preventDefault()
+      if(!e.repeat)openRange(i,i)
+      return
+    }
+    if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+    e.preventDefault()
+    const next=spans[i+(e.key==='ArrowLeft'?-1:1)]
+    if(!next||oneSent()&&!oneSent().contains(next))return
+    wordEntry(next)
+    next.focus()
+  })
   let press=null, suppress=false;
   const clearPick=()=>{for(const s of box.querySelectorAll('.w.pick'))s.classList.remove('pick')};
   const pickRange=(a,b)=>{let i=+a.dataset.n,j=+b.dataset.n;if(i>j)[i,j]=[j,i];if(j-i>11)j=i+11;clearPick();for(let k=i;k<=j;k++)spans[k].classList.add('pick');press.range=[i,j]};
@@ -2108,18 +2310,143 @@ function attachSelection(box){
   });
 }
 
-/* ================= word / phrase sheet (non-modal, patched in place) ================= */
+/* ================= word / phrase sheet (patched in place) ================= */
 let sheet=null;
+function stopSheetSpeech(){
+  if(!sheet?.preview)return
+  sheet.preview=null
+  if(NATIVE)NB.post('stopWord',{queue:reading?.queue})
+  else window.speechSynthesis?.cancel()
+}
+function wordAudioNote(message){
+  const note=$('#wordAudioNote')
+  if(note)note.textContent=message
+}
+function wordPauseHint(){
+  const t=reading
+  return !NATIVE&&t?.paused&&!t.restartWord&&(t.word==null||!t.resumeAt||t.deferred||phraseWait)
+    ?'Озвучка слова недоступна: браузер может потерять место паузы.':''
+}
+function sheetSpeech(text){
+  const hint=wordPauseHint()
+  if(hint)return wordAudioNote(hint)
+  wordAudioNote('')
+  if(!reading?.paused)return speak(text)
+  const token=reading
+  stopSheetSpeech()
+  if(NATIVE){
+    sheet.preview=true
+    NB.post('readerWord',{queue:token.queue,text,rate,tts:token.engine||token.requested,
+      voiceID:token.voiceID,voice:voice?.voiceURI})
+    return
+  }
+  // Web Speech has one global queue. Only release it at a reported word.
+  const ss=window.speechSynthesis
+  if(!ss||!window.SpeechSynthesisUtterance)return wordAudioNote('Озвучка недоступна')
+  if(!token.restartWord){
+    const offset=token.word,resume=token.resumeAt
+    token.restartWord=()=>resume(offset)
+    spkTok++
+    ss.cancel()
+  }
+  ss.resume?.()
+  const u=new SpeechSynthesisUtterance(text)
+  u.lang=voice?.lang||'en-US';u.rate=rate;if(voice)u.voice=voice
+  sheet.preview=u
+  u.onerror=()=>{if(sheet?.preview===u)wordAudioNote('Не удалось озвучить слово. Страница на паузе.')}
+  try{ss.speak(u)}catch{u.onerror()}
+}
+// Local only. Bound the serialized cache to 64 Ki UTF-16 units, newest first.
+const wordAIStore='lx-word-ai-v1'
+function wordAnswerKey(s,ctx){return JSON.stringify([s.k,s.display,ctx])}
+function wordAnswers(){
+  const rows=LS.get(wordAIStore,[])
+  return Array.isArray(rows)?rows.filter(r=>typeof r?.key==='string'):[]
+}
+function cacheWordAI(s,ctx){
+  if(sheet!==s)return
+  const key=wordAnswerKey(s,ctx)
+  const entry={key,answer:s.explain,qa:s.qa?.slice(0,10).map(({q,a})=>({q,a}))}
+  const rows=[entry,...wordAnswers().filter(r=>r.key!==key).slice(0,99)]
+  while(rows.length&&JSON.stringify(rows).length>65536)rows.pop()
+  if(!rows.length||!LS.set(wordAIStore,rows))toast('Не удалось сохранить объяснение на устройстве')
+}
+// Additional senses are normal review records. Never move the legacy key.
+let senseIndex
+function otherSenses(base){
+  if(!senseIndex||senseIndex.version!==vocabVer||senseIndex.words!==S.words){
+    const groups=new Map()
+    for(const w of S.words.values())if(w.senseOf){
+      if(!groups.has(w.senseOf))groups.set(w.senseOf,[])
+      groups.get(w.senseOf).push(w)
+    }
+    senseIndex={version:vocabVer,words:S.words,groups}
+  }
+  return senseIndex.groups.get(base)
+}
+function senses(base){
+  return [S.words.get(base),...(otherSenses(base)||[])].filter(Boolean)
+}
+function senseAt(base,ctx){
+  const others=otherSenses(base)
+  if(!others)return base
+  return others.find(w=>ctx&&w.ctx===ctx)?.k||(S.words.has(base)?base:others[0].k)
+}
+function setupSenses(s){
+  const cur=S.words.get(s.k)
+  if(!cur?.tr||cur.phrase)return
+  const base=cur.senseOf||cur.k,group=senses(base),box=$('#shSenses')
+  const different=s.ctx&&cur.ctx!==s.ctx
+  box.innerHTML=(group.length>1?'<div class="chips">'+group.map((w,i)=>`<button class="chip" data-sense="${i}" aria-pressed="${w.k===s.k}">${esc(w.tr)} · ${w.status||1}</button>`).join('')+'</div>':'')+
+    (different&&cur.ctx?`<div class="small muted">Сохранено · ${esc(cur.ctx)}</div>`:'')+
+    '<button type="button" class="btn sm" id="senseAdd">+ Добавить значение</button>'
+  function select(w){
+    openSheet(w.k,w.w||base,w.ctx,null,false)
+    sheet.opener=s.opener
+  }
+  box.querySelectorAll('[data-sense]').forEach(b=>b.onclick=()=>select(group[+b.dataset.sense]))
+  $('#senseAdd').onclick=()=>{
+    const form=$('#senseForm')
+    form.hidden=false
+    $('#sheetMain').hidden=true
+    $('#senseExample').value=s.ctx||''
+    $('#senseTr').focus()
+  }
+  $('#senseCancel').onclick=()=>{
+    $('#senseForm').hidden=true
+    $('#sheetMain').hidden=false
+    $('#senseTr').value=''
+    $('#senseError').textContent=''
+    $('#senseAdd').focus()
+  }
+  $('#senseSave').onclick=()=>{
+    const tr=$('#senseTr').value.trim(),ctx=$('#senseExample').value.trim()
+    const error=$('#senseError')
+    if(!ReaderWords.usable(tr)||!ctx){error.textContent='Укажи перевод и пример.';return}
+    if(senses(base).some(w=>w.ctx===ctx)){error.textContent='Для другого значения нужен другой пример.';return}
+    if(senses(base).some(w=>ReaderWords.normalize(w.tr)===ReaderWords.normalize(tr))){
+      error.textContent='Такой перевод уже сохранён.';return
+    }
+    const k=base+'#'+Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('')
+    createLingq({tr,senseOf:base},{k,display:s.display,ctx},true)
+    select(S.words.get(k))
+  }
+}
 function openSheet(k,display,ctx,si,isPhrase,phList,range){
   if(!k)return;
   if(sheet)closeSheet();
-  stopReading();
-  sheet={htm:{},k,display:display||k,ctx:ctx||'',si,phrase:!!isPhrase,phList:phList?phList.split('|'):[],range:range||null,loading:false,err:'',lookup:lookCache.get(k)||null,sentTr:null,sentLoading:false,explain:null,expLoading:false,ctl:null};
+  if(!isPhrase&&(range||!S.words.has(k)))k=senseAt(k,ctx)
+  if(!reading?.paused)stopReading();
+  sheet={opener:range?spans[range[0]]:document.activeElement,htm:{},k,display:display||k,ctx:ctx||'',si,phrase:!!isPhrase,phList:phList?phList.split('|'):[],range:range||null,loading:false,err:'',lookup:lookCache.get(k)||null,sentTr:null,sentLoading:false,explain:null,expLoading:false,ctl:null};
   const w=S.words.get(k);
+  const key=wordAnswerKey(sheet,sheet.ctx||w?.ctx||'')
+  const cached=wordAnswers().find(r=>r.key===key)
+  if(AiFold.has(cached?.answer))sheet.explain=cached.answer
+  if(Array.isArray(cached?.qa))sheet.qa=cached.qa.filter(x=>AiFold.has(x?.q)&&AiFold.has(x.a))
   if(!w&&!sheet.lookup&&canTr())fetchLookup();
   else if(!w&&statusOf(k)===0)createLingq(sheet.lookup||{});
   buildSheet();paintWords();
-  if(LS.get('lx-autospeak',true))speak(sheet.display);
+  if(!reading?.paused&&LS.get('lx-autospeak',true))speak(sheet.display);
 }
 function createLingq(extra,s=sheet,manual=false){
   if(S.words.has(s.k))return;
@@ -2153,12 +2480,32 @@ function cleanTr(tr,disp){
     const k=t.toLowerCase();if(seen.has(k))continue;seen.add(k);out.push(t);if(out.length===3)break}
   return out.join(', ');
 }
+// A card stores one translation and one example. Move them together only on edit.
+function saveTranslation(cur,s,tr){
+  const updated=editedTranslation(cur,s,tr)
+  if(updated!==cur)saveWord(updated)
+}
+function editedTranslation(cur,s,tr){
+  // One record per key. Only a correction of the same meaning can reuse its history.
+  if(cur.tr&&cur.tr!==tr&&s.ctx&&s.ctx!==cur.ctx&&
+     (cur.status>1||cur.reps||cur.last||cur.memory||cur.skills)){
+    if(!confirm(`Уточняешь то же значение «${cur.tr}» → «${tr}»?\n\nОК заменит перевод и пример, сохранив уровень и срок повторения. Для другого смысла нажми «Отмена», затем «Добавить значение».`)){
+      const input=$('#trInput')
+      if(input)input.value=cur.tr
+      return cur
+    }
+  }
+  return {...cur,tr,ctx:tr&&s.ctx?s.ctx:cur.ctx}
+}
 async function relook(){
   const s=sheet;if(!s||s.loading)return;const cur=S.words.get(s.k);s.loading=true;s.err='';updateSheet();
   try{const r=await lookup(s.display,s.ctx||(cur&&cur.ctx)||'',s.phrase);
     const data={tr:cleanTr(r.tr,s.display),lemma:String(r.lemma||''),pos:String(r.pos||''),note:String(r.note||'')};
     lookCache.set(s.k,data);s.lookup=data;s.loading=false;
-    if(data.tr&&cur)saveWord({...S.words.get(s.k),tr:data.tr,lemma:data.lemma||cur.lemma||'',pos:data.pos||cur.pos||''});
+    if(cur?.tr&&data.tr){
+      s.variant=data.tr!==cur.tr?data.tr:null
+      s.matches=!s.variant
+    }else if(data.tr&&cur)saveWord({...S.words.get(s.k),tr:data.tr,lemma:data.lemma||cur.lemma||'',pos:data.pos||cur.pos||''});
   }catch(e){s.loading=false;s.err=sampleError(e)||'Не удалось перевести'}
   if(sheet===s){const inp=$('#trInput');if(inp)inp.blur();updateSheet()}
 }
@@ -2174,10 +2521,13 @@ async function fetchLookup(){
   }catch(e){s.loading=false;s.err=sampleError(e);if(!S.words.get(s.k)&&statusOf(s.k)===0)createLingq({},s)}
   if(sheet===s)updateSheet();
 }
-function closeSheet(){if(!sheet)return;if(sheet.ctl)sheet.ctl.abort();
+function closeSheet(){if(!sheet)return;stopSheetSpeech();if(sheet.ctl)sheet.ctl.abort();
   /* a translation still being typed is saved before the sheet goes away */
-  {const inp=$('#trInput'),cur=S.words.get(sheet.k);if(inp&&cur&&document.activeElement===inp){const v=inp.value.trim();if(cur.tr!==v)saveWord({...cur,tr:v})}}
+  {const inp=$('#trInput'),cur=S.words.get(sheet.k);if(inp&&cur&&document.activeElement===inp){const v=inp.value.trim();if(cur.tr!==v)saveTranslation(cur,sheet,v)}}
+  const opener=sheet.opener
+  $('#sheet')?.close?.()
   sheet=null;$('#sheetRoot').innerHTML='';document.body.classList.remove('sheet-open');paintWords();
+  if(opener?.isConnected)opener.focus({preventScroll:true})
   /* the sheet can be opened from a flashcard: show the edited translation right away */
   if(view==='cards'&&session){const c=session.cur,w=c&&S.words.get(c.k);
     if(w&&c.opts&&c.answered===null&&c.translation!==w.tr){
@@ -2198,28 +2548,65 @@ function ctxWords(ctx,disp){
 function markCtx(ctx,disp){const t=(disp||'').match(WORD_RE);if(!ctx)return '';if(!t)return esc(ctx);const re=new RegExp('(^|[^'+LT+'])('+t.map(reEsc).join('[^'+LT+']+')+')(?!['+LT+'])','i');const m=ctx.match(re);if(!m)return esc(ctx);const a=m.index+m[1].length;return esc(ctx.slice(0,a))+'<mark>'+esc(m[2])+'</mark>'+esc(ctx.slice(a+m[2].length))}
 function buildSheet(){
   const s=sheet;
-  $('#sheetRoot').innerHTML=`<div class="sheet" id="sheet" role="dialog" aria-label="${s.phrase?'Фраза':'Слово'}"><div class="wrap">
+  $('#sheetRoot').innerHTML=`<dialog class="sheet" id="sheet" aria-modal="true" role="dialog" aria-label="${s.phrase?'Фраза':'Слово'}"><div class="wrap">
     <div class="grab" id="grab"><i></i></div>
     <div class="sw-head"><div class="sw-word">${esc(s.display)}</div><button class="icon-btn" data-act="speak" aria-label="Озвучить">${SPK}</button><button class="icon-btn" data-act="close" aria-label="Закрыть">✕</button></div>
-    <div id="shMeta"></div>
-    <div class="field"><label for="trInput">Перевод</label><textarea id="trInput" rows="1" autocomplete="off" enterkeyhint="done"></textarea></div>
+    <div id="wordAudioNote" role="status" class="small muted"></div>
+    <div id="senseForm" hidden>
+      <div class="field"><label for="senseTr">Новое значение</label><input id="senseTr" type="text" autocomplete="off"></div>
+      <div class="field"><label for="senseExample">Пример на английском</label><textarea id="senseExample" rows="3"></textarea></div>
+      <p class="small muted">Отдельная карточка с уровня 1. Прогресс других значений сохранится.</p>
+      <div id="senseError" role="alert"></div>
+      <div class="row"><button class="btn" id="senseCancel">Отмена</button><button class="btn primary" id="senseSave">Сохранить</button></div>
+    </div>
+    <div id="sheetMain"><div id="shMeta"></div><div id="shSenses"></div>
+    <div class="field"><label for="trInput">${S.words.get(s.k)?.tr?'Уточнить перевод':'Перевод'}</label><textarea id="trInput" rows="1" autocomplete="off" enterkeyhint="done"></textarea></div>
     <div id="shDyn" style="display:flex;flex-direction:column;gap:10px"></div>
     <div class="field"><label>Уровень</label><div class="levels" id="shLv">${[1,2,3,4,5].map(n=>`<button data-lv="${n}">${n===5?'✓':n}</button>`).join('')}<button data-lv="-1" title="Имя, число, не учить">Игнор</button></div>
       <div class="lvl-cap"><span>1 — только встретил</span><span>✓ знаю · игнор — имена</span></div></div>
-    <div class="row" id="shFoot"></div>
-  </div></div>`;
+    <div class="row" id="shFoot"></div></div>
+  </div></dialog>`;
   document.body.classList.add('sheet-open');
   const sh=$('#sheet');
+  const hint=wordPauseHint()
+  if(hint){
+    const button=sh.querySelector('[data-act="speak"]')
+    button.setAttribute('aria-disabled','true')
+    button.setAttribute('aria-describedby','wordAudioNote')
+    wordAudioNote(hint)
+  }
+  setupSenses(s)
   sh.addEventListener('click',onSheetClick);
+  sh.addEventListener('cancel',e=>{e.preventDefault();closeSheet()})
+  sh.addEventListener('click',e=>{
+    if(e.target===sh&&e.clientY<sh.getBoundingClientRect().top)closeSheet()
+  })
+  sh.addEventListener('keydown',e=>{
+    if(e.key!=='Tab')return
+    const items=[...sh.querySelectorAll('button:enabled,textarea:enabled,input:enabled,a[href],select:enabled,summary')].filter(el=>el.getClientRects().length)
+    const first=items[0],last=items.at(-1)
+    if(e.shiftKey&&e.target===first||!e.shiftKey&&e.target===last){
+      e.preventDefault()
+      ;(e.shiftKey?last:first).focus()
+    }
+  })
+  if(sh.showModal)sh.showModal()
+  else sh.open=true
+  sh.querySelector('[data-act="close"]').focus({preventScroll:true})
   const inp=$('#trInput');
-  inp.addEventListener('input',()=>fitTr(inp));
-  inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();inp.blur()}});
-  inp.addEventListener('change',()=>{const v=inp.value.trim();const s=sheet;if(!s)return;const cur=S.words.get(s.k);if(cur){if(cur.tr!==v)saveWord({...cur,tr:v})}else if(v){s.lookup={...(s.lookup||{}),tr:v};createLingq({...s.lookup},s,true)}});
+  inp.addEventListener('input',()=>{
+    fitTr(inp)
+    if(sheet?.variant||sheet?.matches){
+      sheet.variant=null;sheet.matches=false;updateSheet()
+    }
+  });
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sh.querySelector('[data-act="close"]').focus()}});
+  inp.addEventListener('change',()=>{const v=inp.value.trim();const s=sheet;if(!s)return;const cur=S.words.get(s.k);if(cur){if(cur.tr!==v)saveTranslation(cur,sheet,v)}else if(v){s.lookup={...(s.lookup||{}),tr:v};createLingq({...s.lookup},s,true)}});
   // swipe down to close
   let y0=null;const g=$('#grab');
   g.addEventListener('touchstart',e=>{y0=e.touches[0].clientY},{passive:true});
   g.addEventListener('touchend',e=>{if(y0!==null&&e.changedTouches[0].clientY-y0>50)closeSheet();y0=null});
-  sheet.htm={};updateSheet();fitSheetToKeyboard();
+  sheet.htm={};updateSheet();fitReadingViewport();
 }
 function fitTr(el){if(!el)return;el.style.height='auto';el.style.height=el.scrollHeight+2+'px'}
 function setHtml(id,html){const s=sheet;if(s.htm[id]===html)return;s.htm[id]=html;const el=document.getElementById(id);if(el)el.innerHTML=html}
@@ -2230,21 +2617,28 @@ function updateSheet(){
   setHtml('shMeta',`${s.phrase?'<div class="small muted">Фраза</div>':''}${(d.ipa||d.lemma)?`<div class="sw-ipa">${d.ipa?'['+esc(d.ipa)+']':''}${d.lemma&&norm(d.lemma)!==s.k?`${d.ipa?' · ':''}словарная форма: <b>${esc(d.lemma)}</b>`:''}</div>`:''}${s.loading?'<div class="muted small"><span class="spin"></span> Перевожу…</div>':''}${!w&&st===0&&!autoLingq()?'<div class="small muted">Слово ещё не в изучаемых. Выбери уровень, чтобы добавить его.</div>':''}${s.err?`<div class="small" style="color:var(--danger)">${esc(s.err)}</div>`:''}`);
   const inp=$('#trInput');if(document.activeElement!==inp){const v=d.tr||'';if(inp.value!==v)inp.value=v;inp.placeholder=s.loading?'…':'Впиши свой перевод'}fitTr(inp);
   const phs=s.phList.map(pk=>S.words.get(pk)).filter(Boolean);
-  const phrases=s.phrase||NATIVE?[]:ReaderWords.pairs(s.k,ctx)
+  const phrases=s.phrase||NATIVE?[]:ReaderWords.pairs(w?.senseOf||s.k,ctx)
   const missing=!NATIVE&&!d.tr&&!s.loading
+  const origin=!NATIVE&&d.tr&&(w?.ctx&&s.ctx&&w.ctx!==s.ctx
+    ?'Перевод сохранён для другого предложения. Если изменить его, в карточке заменятся перевод и пример.'
+    :ReaderWords.get(w?.senseOf||s.k).tr===d.tr?'Варианты из словаря. Проверь значение по предложению.':'')
 
   const sib=w?siblings(s.k):[],could=w&&w.solo?wouldLink(s.k):[];
-  setHtml('shDyn',`${missing?'<div class="small muted">В словаре пока нет перевода. Впиши свой, чтобы слово появилось в карточках.</div>':''}
+  // Background updates can repaint the same sheet. Respect the user's toggle until close.
+  const expanded=new Set([...document.querySelectorAll('#shDyn .ai-fold[open]')].map(d=>d.dataset.kind))
+  if(s.fresh)expanded.add('Объяснение ИИ')
+  if(s.freshQA)expanded.add('Ответы ИИ')
+  setHtml('shDyn',`${origin?`<div class="small muted">${origin}</div>`:''}${missing?'<div class="small muted">В словаре пока нет перевода. Впиши свой, чтобы слово появилось в карточках.</div>':''}
     ${phrases.length?'<div class="inph"><span class="label">В этом предложении</span>'+phrases.map(([en,ru])=>'<button data-act="suggestion" data-k="'+esc(en)+'"><b>'+esc(en)+'</b> — '+esc(ru)+'</button>').join('')+'</div>':''}
-    ${d.note?`<div class="small muted">${esc(d.note)}</div>`:''}
+    ${AiFold.note(d.note)}
     ${sib.length?`<div class="fam"><span>Учится одной карточкой с: <b>${sib.map(x=>esc(x.w||x.k)).join(', ')}</b></span><button class="btn ghost sm" data-act="solo">Учить отдельно</button></div>`:''}
     ${could.length?`<div class="fam"><span>Учится отдельно от: <b>${could.map(x=>esc(x.w||x.k)).join(', ')}</b></span><button class="btn ghost sm" data-act="unsolo">Объединить</button></div>`:''}
     ${phs.length?`<div class="inph"><span class="label">Входит во фразу</span>${phs.map(p=>`<button data-act="phrase" data-k="${esc(p.k)}"><b>${esc(p.w)}</b> — ${esc(p.tr||'без перевода')}</button>`).join('')}</div>`:''}
     ${ctx?`<div class="ctx">${markCtx(ctx,s.display)}${s.sentTr?`<div class="small muted" style="margin-top:6px;font-family:var(--f-ui)">${esc(s.sentTr)}</div>`:''}</div>`:''}
-    ${s.explain?`<div class="explain">${esc(s.explain)}</div>`:''}
-    ${(s.qa||[]).map(x=>`<div class="explain"><b>${esc(x.q)}</b>\n${esc(x.a)}</div>`).join('')}
+    ${AiFold.text(s.explain)}
+    ${AiFold.history(s.qa,false,'Ответы ИИ')}
     <div class="row">${s.si!=null&&view==='read'?'<button class="btn sm" data-act="bookmark">'+(ReaderText.marked(s.si)?'Убрать закладку':'В закладки')+'</button>':''}${(NATIVE||canAI()||StoryShelf.translation(ctx))&&ctx&&!s.sentTr?`<button class="btn sm" data-act="senttr" ${s.sentLoading?'disabled':''}>${s.sentLoading?'<span class="spin"></span> ':''}Перевод предложения</button>`:''}
-      ${canAsk()&&ctx&&!s.explain?`<button class="btn sm" data-act="explain" ${s.expLoading?'disabled':''}>${s.expLoading?'<span class="spin"></span> '+(canAI()?'':'Жду Claude…'):'Объяснить'}</button>`:''}
+      ${canAsk()&&ctx?`<button class="btn sm" data-act="explain" ${s.expLoading?'disabled':''}>${s.expLoading?'<span class="spin"></span> '+(canAI()?'':'Жду Claude…'):s.explain?'Запросить заново':'Объяснить'}</button>`:''}
       <button class="btn ghost sm" data-act="more" aria-expanded="${!!s.more}">${s.more?'Скрыть':'⋯ Ещё'}</button></div>
     ${s.more?`<div class="row">${ctx?'<button class="btn sm" data-act="sent">▶ Предложение</button>':''}${s.si!=null&&view==='read'?'<button class="btn sm" data-act="readfrom">▶ Читать отсюда</button>':''}
       <a class="btn ghost sm" href="https://translate.google.com/?sl=en&tl=ru&text=${encodeURIComponent(s.display)}" target="_blank" rel="noopener">Google ↗</a>
@@ -2252,8 +2646,10 @@ function updateSheet(){
     ${canAsk()&&!s.qOpen?`<button class="linkbtn" data-act="qopen">Задать свой вопрос о ${s.phrase?'фразе':'слове'}</button>`:''}
     ${canAsk()&&s.qOpen?`<div class="askrow"><input type="text" id="shQ" placeholder="Например: чем отличается от …?" enterkeyhint="send" ${s.qLoading?'disabled':''}><button class="btn sm" data-act="askq" ${s.qLoading?'disabled':''}>${s.qLoading?'<span class="spin"></span>':'Спросить'}</button></div>`:''}
     ${s.range?`<div class="row"><span class="small muted">Фраза:</span><button class="btn sm" data-act="ext" data-d="-1" ${s.range[0]===0?'disabled':''}>＋ слово слева</button><button class="btn sm" data-act="ext" data-d="1" ${s.range[1]>=spans.length-1?'disabled':''}>＋ слово справа</button>${s.phrase?'<button class="btn sm" data-act="shrink">Только первое слово</button>':''}</div>`:''}`);
+  for(const d of document.querySelectorAll('#shDyn .ai-fold'))d.open=expanded.has(d.dataset.kind)
+  s.fresh=s.freshQA=false
   for(const b of $('#shLv').children)b.setAttribute('aria-pressed',String(+b.dataset.lv===st));
-  setHtml('shFoot',`${w&&canTr()&&(NATIVE||ReaderWords.get(s.k).tr)?`<button class="btn sm" data-act="relook" ${s.loading?'disabled':''}>↻ Перевести заново</button>`:''}${w?'<button class="btn ghost sm danger" data-act="del">Убрать из моих слов</button>':''}${!w&&!s.lookup&&!s.loading&&canTr()?'<button class="btn sm" data-act="look">Перевести</button>':''}`);
+  setHtml('shFoot',`${w&&canTr()&&(NATIVE||ReaderWords.get(w?.senseOf||s.k).tr)?`<button class="btn sm" data-act="relook" ${s.loading?'disabled':''}>${s.variant?'Заменить на «'+esc(s.variant)+'»':s.matches?'Перевод совпадает':NATIVE?'↻ Перевести заново':'Сверить со словарём'}</button>`:''}${w?'<button class="btn ghost sm danger" data-act="del">Убрать из моих слов</button>':''}${!w&&!s.lookup&&!s.loading&&canTr()?'<button class="btn sm" data-act="look">Перевести</button>':''}`);
 }
 async function onSheetClick(e){
   const b=e.target.closest('button');if(!b)return;const s=sheet;if(!s)return;
@@ -2261,17 +2657,29 @@ async function onSheetClick(e){
   if(b.dataset.lv!==undefined){setLevel(+b.dataset.lv);return}
   switch(b.dataset.act){
     case 'close':closeSheet();break;
-    case 'speak':speak(s.display);break;
-    case 'sent':speak(ctx);break;
+    case 'speak':sheetSpeech(s.display);break;
+    case 'sent':sheetSpeech(ctx);break;
     case 'solo':{const cur=S.words.get(s.k);if(cur)saveWord({...cur,solo:true});break}
     case 'unsolo':{const cur=S.words.get(s.k);if(cur){const o={...cur};delete o.solo;saveWord(o);const sb=siblings(s.k);if(sb.length){const h=sb[0];saveWord({...o,status:h.status||1,streak:h.streak||0,due:h.due,last:h.last,interval:h.interval||0})}}break}
     case 'bookmark':ReaderText.toggle(s.si);updateSheet();break;
     case 'readfrom':{const si=s.si;closeSheet();readFrom(si);break}
     case 'look':fetchLookup();break;
-    case 'relook':relook();break;
+    case 'relook':{
+      const cur=S.words.get(s.k)
+      if(s.variant&&cur){
+        saveTranslation(cur,s,s.variant)
+        s.variant=null;updateSheet()
+      }else relook()
+      break
+    }
     case 'suggestion':openSheet(b.dataset.k,b.dataset.k,ctx,s.si,true);break;
     case 'phrase':{const p=S.words.get(b.dataset.k);if(p)openSheet(p.k,p.w,p.ctx||ctx,s.si,true,null,null);break}
-    case 'del':removeWord(s.k);closeSheet();break;
+    case 'del':{
+      const word=S.words.get(s.k)
+      if(word&&otherSenses(word.senseOf||word.k)&&
+         !confirm(`Удалить значение «${word.tr}» и его историю повторений? Другие значения сохранятся.`))return
+      removeWord(s.k);closeSheet();break
+    }
     case 'ext':{const d=+b.dataset.d;let [i,j]=s.range;if(d<0)i=Math.max(0,i-1);else j=Math.min(spans.length-1,j+1);if(j-i<=11)openRange(i,j);break}
     case 'shrink':openRange(s.range[0],s.range[0]);break;
     case 'senttr':{s.sentLoading=true;updateSheet();s.ctl=new AbortController();
@@ -2281,11 +2689,13 @@ async function onSheetClick(e){
     case 'qopen':{s.qOpen=true;updateSheet();const q=$('#shQ');if(q){q.focus();q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const bb=document.querySelector('[data-act="askq"]');if(bb)bb.click()}}}break}
     case 'askq':{const inp=$('#shQ'),q=inp?inp.value.trim():'';if(!q){inp&&inp.focus();break}s.qLoading=true;updateSheet();
       try{const a=await ask(`Ты объясняешь английский русскоязычному ученику уровня A2–B1. ${s.phrase?'Фраза':'Слово'}: "${s.display}". Предложение, где оно встретилось: "${ctx||'—'}".
-Вопрос ученика: «${q}». Ответь коротко по-русски, до 6 строк, без markdown и без вступлений.`);(s.qa=s.qa||[]).push({q,a})}catch(err){const m=askErr(err);if(m)toast(m)}
+Вопрос ученика: «${q}». Ответь коротко по-русски, до 6 строк, без markdown и без вступлений.`);AiFold.checked(a);(s.qa=s.qa||[]).unshift({q,a});cacheWordAI(s,ctx);s.freshQA=true}catch(err){const m=askErr(err);if(m)toast(m)}
       s.qLoading=false;if(sheet===s){updateSheet();const i2=$('#shQ');if(i2&&s.qa&&s.qa.length)i2.value=''}break}
     case 'explain':{s.expLoading=true;updateSheet();s.ctl=new AbortController();
-      try{s.explain=await ask(`Ты объясняешь английский русскоязычному ученику уровня A2–B1. Предложение: "${ctx}". Выделенное: "${s.display}".
-Коротко по-русски (до 6 строк, без markdown): 1) что значит выделенное здесь; 2) какая грамматика в предложении (время, конструкция) и почему так; 3) если есть — устойчивое выражение или подвох. Без вступлений.`,{signal:s.ctl.signal})}catch(err){const m=askErr(err);if(m)toast(m)}
+      try{const answer=await ask(`Ты объясняешь английский русскоязычному ученику уровня A2–B1. Предложение: "${ctx}". Выделенное: "${s.display}".
+Коротко по-русски (до 6 строк, без markdown): 1) что значит выделенное здесь; 2) какая грамматика в предложении (время, конструкция) и почему так; 3) если есть — устойчивое выражение или подвох. Без вступлений.`,{signal:s.ctl.signal})
+        s.explain=AiFold.checked(answer);cacheWordAI(s,ctx);s.fresh=true
+      }catch(err){const m=askErr(err);if(m)toast(m)}
       s.expLoading=false;if(sheet===s)updateSheet();break}
   }
 }
@@ -2293,7 +2703,9 @@ function setLevel(n){
   const s=sheet;const cur=S.words.get(s.k);const inp=$('#trInput');const tr=inp?inp.value.trim():'';const now=Date.now();
   if(n===-1){if(cur)vocabWrite(s.k,null,2);else setKn([s.k],2);if(view==='read')setTimeout(closeSheet,120);return}
   if(cur){
-    const upd={...cur,tr:tr||cur.tr,status:n,streak:0};
+    const edited=tr&&tr!==cur.tr?editedTranslation(cur,s,tr):cur
+    if(tr&&tr!==cur.tr&&edited===cur)return
+    const upd={...edited,status:n,streak:0};
     if(n===5)upd.due=now+30*864e5;else if((cur.status||1)===5||n<(cur.status||1)){upd.due=now;upd.interval=0}
     saveLinked(upd,siblings(s.k));
   }
@@ -2301,11 +2713,29 @@ function setLevel(n){
   else createLingq({...(s.lookup||{}),tr:tr||(s.lookup&&s.lookup.tr)||'',status:n,...(n===5?{due:now+30*864e5}:{})},s,true);
   if(n===5&&view==='read')setTimeout(closeSheet,150);
 }
-function fitSheetToKeyboard(){
-  const vv=window.visualViewport;if(!vv)return;
-  const f=()=>{const sh=$('#sheet');if(!sh)return;const off=Math.max(0,innerHeight-vv.height-vv.offsetTop);sh.style.bottom=off+'px'};
-  vv.onresize=f;vv.onscroll=f;f();
+// Pinch zoom changes the visual viewport without changing media queries.
+function fitReadingViewport(){
+  const vv=window.visualViewport
+  if(!vv)return
+  const text=$('#text')
+  if(text){
+    const reflow=vv.scale>1&&vv.width<text.parentElement.clientWidth
+    text.classList.toggle('reflow',reflow)
+    if(reflow){
+      const margin=text.parentElement.getBoundingClientRect().left+parseFloat(getComputedStyle(text.parentElement).paddingLeft)
+      text.style.setProperty('--reading-width',Math.max(1,vv.width-24)+'px')
+      text.style.setProperty('--reading-left',(vv.offsetLeft+12-margin)+'px')
+    }
+  }
+  const sh=$('#sheet')
+  if(!sh)return
+  sh.style.bottom=Math.max(0,innerHeight-vv.height-vv.offsetTop)+'px'
+  sh.style.width=vv.width+'px'
+  sh.style.left=vv.offsetLeft+'px'
+  sh.style.maxHeight=Math.min(innerHeight*.55,vv.height*.9)+'px'
 }
+window.visualViewport?.addEventListener('resize',fitReadingViewport)
+window.visualViewport?.addEventListener('scroll',fitReadingViewport)
 
 /* ================= words ================= */
 let wFilter='learn', wQuery='', wLimit=300, wLevel=0, wSort=LS.get('lx-wsort','new'), wSel=null, wDelArm=false;
@@ -2330,17 +2760,30 @@ function renderWords(){
 }
 function renderWordList(){
   const box=$('#wl');if(!box)return;const q=wQuery.trim().toLowerCase();const now=Date.now();
+  // Match the actual queue, including learned items, linked forms and the new-card cap.
+  const due=wFilter==='due'?new Set(dueKeys()):null
   let arr;
   if(wFilter==='ign')arr=[...S.kn].filter(([k,v])=>v===2&&(!q||k.includes(q))).map(([k])=>({k,w:k,tr:'',status:-1}));
   else arr=[...S.words.values()].filter(w=>{const s=w.status||1;
-    if(wFilter==='learn'&&s===5)return false;if(wFilter==='done'&&s!==5)return false;if(wFilter==='due'&&(s===5||!isDue(w,now)||!ReaderWords.usable(w.tr)))return false;if(wFilter==='missing'&&ReaderWords.usable(w.tr))return false;if(wFilter==='phr'&&!w.phrase)return false;
+    if(wFilter==='learn'&&s===5)return false;if(wFilter==='done'&&s!==5)return false;if(due&&!due.has(w.k))return false;if(wFilter==='missing'&&ReaderWords.usable(w.tr))return false;if(wFilter==='phr'&&!w.phrase)return false;
     if(wLevel&&s!==wLevel)return false;
-    return !q||w.k.includes(q)||(w.tr||'').toLowerCase().includes(q)}).sort(wSort==='az'?(a,b)=>a.k<b.k?-1:1:wSort==='due'?(a,b)=>((a.status||1)===5)-((b.status||1)===5)||(a.due||0)-(b.due||0):wSort==='hard'?(a,b)=>(b.lapses||0)-(a.lapses||0)||(b.created||0)-(a.created||0):(a,b)=>(b.created||0)-(a.created||0));
+    return !q||(w.senseOf||w.k).includes(q)||(w.tr||'').toLowerCase().includes(q)}).sort(wSort==='az'?(a,b)=>a.k<b.k?-1:1:wSort==='due'?(a,b)=>((a.status||1)===5)-((b.status||1)===5)||(a.due||0)-(b.due||0):wSort==='hard'?(a,b)=>(b.lapses||0)-(a.lapses||0)||(b.created||0)-(a.created||0):(a,b)=>(b.created||0)-(a.created||0));
+  const grouped=new Map()
+  const matches=arr.length
+  // Bulk actions address individual records. Ordinary browsing groups their meanings.
+  if(!wSel&&wFilter!=='ign')arr=arr.filter(w=>{
+    const base=w.senseOf||w.k
+    if(!otherSenses(base))return true
+    if(grouped.has(base))return false
+    grouped.set(base,senses(base))
+    return true
+  })
   if(wSel)for(const k of [...wSel])if(!arr.some(w=>w.k===k))wSel.delete(k);
   if(!arr.length){box.innerHTML=`<div class="empty">${S.words.size?'Ничего не найдено.':'Здесь появятся слова и фразы, на которые ты нажмёшь при чтении.'}</div>`;return}
-  box.innerHTML=`<div class="small muted" style="margin-bottom:8px">${fmtN(arr.length)} записей</div><div class="wlist">`+arr.slice(0,wLimit).map(w=>{const s=w.status||1;
+  box.innerHTML=`<div class="small muted" style="margin-bottom:8px">${fmtN(arr.length)} записей${matches>arr.length?' · значений: '+matches:''}</div><div class="wlist">`+arr.slice(0,wLimit).map(w=>{const s=w.status||1;
+    const group=grouped.get(w.senseOf||w.k)
     const on=wSel&&wSel.has(w.k),dl=s>0&&s<5?dueLabel(w,now):'';
-    return `<button class="wrow${on?' sel':''}" data-k="${esc(w.k)}">${wSel?`<span style="font-size:18px;width:20px">${on?'☑':'☐'}</span>`:`<span class="dot" style="background:${s===5?'var(--accent)':s===-1?'var(--line)':'var(--l'+s+')'}"></span>`}<span class="tx"><b>${esc(w.w||w.k)}</b><div>${s===-1?'игнорируется':esc(w.tr||'— без перевода')}</div>${s>0&&s<5&&siblings(w.k).length?`<div class="forms">вместе с: ${siblings(w.k).map(x=>esc(x.w||x.k)).join(', ')}</div>`:''}</span><span class="lv">${s===5?'✓':s===-1?'—':'уровень '+s+' из 4'}${dl?`<small>повтор ${dl}</small>`:''}${(w.lapses||0)>=3?`<small class="lapse">${w.lapses} ${errN(w.lapses)}</small>`:''}</span></button>`}).join('')+'</div>'+
+    return `<button class="wrow${on?' sel':''}" data-k="${esc(w.k)}">${wSel?`<span style="font-size:18px;width:20px">${on?'☑':'☐'}</span>`:`<span class="dot" style="background:${s===5?'var(--accent)':s===-1?'var(--line)':'var(--l'+s+')'}"></span>`}<span class="tx"><b>${esc(w.w||w.k)}</b><div>${s===-1?'игнорируется':esc(group?.map(x=>x.tr).join(' · ')||w.tr||'— без перевода')}</div>${s>0&&s<5&&siblings(w.k).length?`<div class="forms">вместе с: ${siblings(w.k).map(x=>esc(x.w||x.k)).join(', ')}</div>`:''}</span><span class="lv">${group?.length>1?'Значения · '+group.length:s===5?'✓':s===-1?'—':'уровень '+s+' из 4'}${dl&&!group?`<small>повтор ${dl}</small>`:''}${(w.lapses||0)>=3?`<small class="lapse">${w.lapses} ${errN(w.lapses)}</small>`:''}</span></button>`}).join('')+'</div>'+
     (arr.length>wLimit?`<button class="btn" id="wMore" style="margin-top:10px">Показать ещё ${fmtN(Math.min(300,arr.length-wLimit))}</button>`:'')+
     (wSel?`<div class="selbar"><b>Выбрано: ${wSel.size}</b>${wFilter==='ign'?'':'<button data-bulk="known">✓ Знаю</button><button data-bulk="ign">Игнор</button>'}<button data-bulk="del" class="del">${wDelArm?'Точно удалить?':'Удалить'}</button><button data-bulk="all">Все</button></div>`:'');
   box.querySelectorAll('[data-bulk]').forEach(b=>b.onclick=()=>{const act=b.dataset.bulk,keys=[...wSel];
@@ -2394,7 +2837,7 @@ const shortTr=t=>{t=String(t||'').trim();return t.length>70?t.slice(0,68)+'…':
 let exBusy=null;
 function exBlock(w){
   const ex=w.ex||[];
-  return `${ex.length?`<div class="exs">${ex.map(x=>`<div><span class="en">${esc(x.en)}</span><span class="small muted">${esc(x.ru||'')}</span></div>`).join('')}</div>`:''}${canAsk()?`<button class="linkbtn" id="exMore" ${exBusy===w.k?'disabled':''}>${exBusy===w.k?'<span class="spin"></span> Жду Claude…':ex.length?'Ещё примеры':'Примеры с этим словом'}</button>`:''}`;
+  return `${ex.length?AiFold.fold(`<div class="exs">${ex.map(x=>`<div><span class="en">${esc(x.en)}</span><span class="small muted">${esc(x.ru||'')}</span></div>`).join('')}</div>`,false,'Примеры ИИ'):''}${canAsk()?`<button class="linkbtn" id="exMore" ${exBusy===w.k?'disabled':''}>${exBusy===w.k?'<span class="spin"></span> Жду Claude…':ex.length?'Ещё примеры':'Примеры с этим словом'}</button>`:''}`;
 }
 async function moreExamples(k){
   const w=S.words.get(k);if(!w||exBusy)return;exBusy=k;renderCards();
@@ -2406,7 +2849,40 @@ async function moreExamples(k){
 }
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function buildChoice(w,dir){return ReaderWords.choice(w,dir)}
+function waitingRetry(w,now=Date.now()){
+  return w&&w.due-w.last===600000&&w.due>now
+}
+let retryTimer
+function armRetry(){
+  clearTimeout(retryTimer)
+  const now=Date.now()
+  let due=Infinity
+  for(const w of S.words.values())if(waitingRetry(w,now))due=Math.min(due,w.due)
+  if(isFinite(due))retryTimer=setTimeout(refreshRetries,due-now)
+}
+function appendRetries(ss){
+  if(!ss||ss.i>=ss.q.length||ss.ahead)return
+  for(const k of ss.again){
+    const w=S.words.get(k)
+    if(!w||!isDue(w,Date.now())||!ReaderWords.usable(w.tr))continue
+    if(!ss.q.includes(k,ss.i+Number(ss.cur?.answered!=null))){ss.q.push(k);ss.total++}
+    ss.again.delete(k)
+  }
+}
+function refreshRetries(){
+  appendRetries(session)
+  const queue=updateBadge()
+  if(view==='cards'&&!session)renderCards(queue)
+  if(view==='words'){
+    const tab=$('[data-vs="cards"]')
+    if(tab)tab.textContent='Карточки'+(queue.length?' · '+queue.length:'')
+    renderWordList()
+  }
+}
+addEventListener('pageshow',()=>{if(mode!=='loading')refreshRetries()})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode!=='loading')refreshRetries()})
 function renderCards(queue){
+  appendRetries(session)
   try{return renderCardState(queue)}finally{StudyPlan.sync()}
 }
 function renderCardState(queue){
@@ -2414,7 +2890,7 @@ function renderCardState(queue){
   const auto=LS.get('lx-autospeak',true);const dir=LS.get('lx-dir','mix');
   if(!session){
     const due=queue||dueKeys(),all=[...S.words.values()]
-    const learning=all.some(w=>w.status!==-1&&(w.status||1)<5&&ReaderWords.usable(w.tr))
+    const learning=all.some(w=>!waitingRetry(w)&&w.status!==-1&&(w.status||1)<5&&ReaderWords.usable(w.tr))
     const missing=all.filter(w=>!ReaderWords.usable(w.tr)).length
     $('#view').innerHTML=`${viewSeg('cards')}<div class="panel" style="align-items:flex-start"><div class="big-num">${due.length}</div><div class="muted">карточек к повторению сейчас</div>
       <div class="row"><button class="btn primary" id="startDue" ${due.length?'':'disabled'}>Начать повторение</button>
@@ -2439,6 +2915,15 @@ function renderCardState(queue){
     return;
   }
   const ss=session
+  // Old saves can contain immediate repeats, including the current unanswered card.
+  const seen=new Set()
+  ss.q=ss.q.filter((k,i)=>{
+    if(i<ss.i||i===ss.i&&ss.cur?.answered!=null)return true
+    if(seen.has(k)||waitingRetry(S.words.get(k)))return false
+    seen.add(k);return true
+  })
+  if(ss.cur&&ss.cur.k!==ss.q[ss.i])ss.cur=null
+  ss.total=ss.q.length
   while(ss.i<ss.q.length){
     const w=S.words.get(ss.q[ss.i])
     if(w&&(ReaderWords.usable(w.tr)||ss.cur?.answered!=null&&ss.cur?.k===w.k))break
@@ -2461,9 +2946,9 @@ function renderCardState(queue){
   const c=ss.cur;const ru=c.dir==='ru'&&!!w.tr;
   const word=esc(w.w||w.k);const ctxH=w.ctx?`<div class="ctx" style="text-align:left">${ctxWords(w.ctx,w.w||w.k)}</div>`:'';
   const wordBlock=`<div class="row" style="justify-content:center"><div class="big">${word}</div><button class="icon-btn" id="cSpk" aria-label="Озвучить">${SPK}</button></div>`;
-  const trBlock=`<div class="ans">${w.ipa?`<div class="sw-ipa">[${esc(w.ipa)}]</div>`:''}<div class="sw-tr">${esc(w.tr||'— перевод не добавлен')}</div>${w.lemma&&norm(w.lemma)!==w.k&&!w.phrase?`<div class="small muted">словарная форма: ${esc(w.lemma)}</div>`:''}${w.note?`<div class="small muted">${esc(w.note)}</div>`:''}${siblings(w.k).length?`<div class="small muted">эта карточка идёт и за формы: ${siblings(w.k).map(x=>esc(x.w||x.k)).join(', ')}</div>`:''}</div>${exBlock(w)}`;
+  const trBlock=`<div class="ans">${w.ipa?`<div class="sw-ipa">[${esc(w.ipa)}]</div>`:''}<div class="sw-tr">${esc(w.tr||'— перевод не добавлен')}</div>${w.lemma&&norm(w.lemma)!==w.k&&!w.phrase?`<div class="small muted">словарная форма: ${esc(w.lemma)}</div>`:''}${AiFold.note(w.note)}${siblings(w.k).length?`<div class="small muted">эта карточка идёт и за формы: ${siblings(w.k).map(x=>esc(x.w||x.k)).join(', ')}</div>`:''}</div>${exBlock(w)}`;
   const shown=c.answered!==null||c.revealed;
-  const ctxFront=!ctxH||shown||c.ctxOpen?ctxH:`<button class="btn ghost sm" id="ctxShow">Подсказка · показать предложение</button>`;
+  const ctxFront=!ctxH||shown||c.ctxOpen||otherSenses(w.senseOf||w.k)?ctxH:`<button class="btn ghost sm" id="ctxShow">Подсказка · показать предложение</button>`;
   let front=ru?`<div class="big" style="font-family:var(--f-ui);font-size:24px">${esc(w.tr)}</div>`:wordBlock+ctxFront;
   let back=ru?`<hr>${wordBlock}${ctxH}${exBlock(w)}`:(c.mode==='recall'?`<hr>${trBlock}`:exBlock(w));
   let actions='';
@@ -2477,7 +2962,7 @@ function renderCardState(queue){
   }
   if(c.ctxOpen&&c.answered===null)actions+='<div class="small muted">Ответ с подсказкой не повышает уровень.</div>'
   const lv=w.status||1,leech=(w.lapses||0)>=6&&lv<5;
-  const extra=`${lv>=5?'<div class="small muted" style="text-align:center">Проверка выученного слова</div>':''}${leech?`<div class="leech"><b>Трудное слово: ${w.lapses} ${errN(w.lapses)}</b>${w.hint?`<div>${esc(w.hint)}</div>`:canAsk()?`<button class="linkbtn" id="hintBtn">Подсказка от Claude, как запомнить</button>`:'<div class="small">Попробуй придумать свою ассоциацию или пример и впиши его в перевод.</div>'}</div>`:''}`;
+  const extra=`${lv>=5?'<div class="small muted" style="text-align:center">Проверка выученного слова</div>':''}${leech?`<div class="leech"><b>Трудное слово: ${w.lapses} ${errN(w.lapses)}</b>${AiFold.has(w.hint)?AiFold.text(w.hint,false,"Как запомнить · ИИ"):canAsk()?`<button class="linkbtn" id="hintBtn">Подсказка от Claude, как запомнить</button>`:'<div class="small">Попробуй придумать свою ассоциацию или пример и впиши его в перевод.</div>'}</div>`:''}`;
   $('#view').innerHTML=`<div class="progress"><i style="width:${Math.min(100,done/total*100)}%"></i></div>
     <div class="card">${front}${shown?back:''}</div>${shown?extra:''}
     ${actions}
@@ -2487,8 +2972,8 @@ function renderCardState(queue){
   $('#exMore')&&($('#exMore').onclick=()=>moreExamples(w.k));
   $('#hintBtn')&&($('#hintBtn').onclick=async()=>{const b=$('#hintBtn');b.disabled=true;b.innerHTML='<span class="spin"></span> Жду Claude…';
     try{const h=await ask(`Русскоязычный ученик (A2–B1) снова и снова забывает английское ${w.phrase?'выражение':'слово'} "${w.w||w.k}" (${w.tr||'без перевода'})${w.ctx?`, встреченное в предложении: "${w.ctx}"`:''}. Дай по-русски, без markdown, до 4 строк: яркую ассоциацию или созвучие для запоминания, с чем его легко спутать и чем отличается, и один короткий пример.`);
-      const cur=S.words.get(w.k);if(cur)saveWord({...cur,hint:h});renderCards()}catch(err){const m=askErr(err);if(m)toast(m);b.disabled=false;b.textContent='Подсказка от Claude, как запомнить'}});
-  document.querySelectorAll('#view .card .cw').forEach(e=>e.onclick=()=>openSheet(e.dataset.k,e.textContent,w.ctx,null,false));
+      const cur=S.words.get(w.k);if(cur)saveWord({...cur,hint:AiFold.checked(h)});renderCards()}catch(err){const m=askErr(err);if(m)toast(m);b.disabled=false;b.textContent='Подсказка от Claude, как запомнить'}});
+  document.querySelectorAll('#view .card .cw').forEach(e=>e.onclick=()=>openSheet(senseAt(e.dataset.k,w.ctx),e.textContent,w.ctx,null,false));
   $('#cSpk')&&($('#cSpk').onclick=()=>speak(w.w||w.k));
   $('#ctxShow')&&($('#ctxShow').onclick=()=>{c.ctxOpen=true;persistLocal();renderCards()});
   $('#quit').onclick=()=>{session=null;persistNow();renderView()};
@@ -2497,14 +2982,15 @@ function renderCardState(queue){
     const cur=S.words.get(c.k);if(!cur||!ReaderWords.usable(cur.tr)){renderCards();return}
     c.answered=value
     const counted=!ss.ahead&&!ss.again.has(cur.k)&&!c.ctxOpen;
-    StudyInsights.review(cur,ok,counted,c.mode,ru?'recall':'read')
-    const sib=siblings(cur.k);if(!cur.last&&(cur.status||1)<5&&!ss.ahead&&(counted||!ok))bump('nw');const r=Studio.review(cur,grade(cur,ok,counted),ok,counted,ru?"recall":"read")
+    const skill=ru?(c.mode==='choice'?'choice':'recall'):'read'
+    StudyInsights.review(cur,ok,counted,c.mode,skill)
+    const sib=siblings(cur.k);if(!cur.last&&(cur.status||1)<5&&!ss.ahead&&(counted||!ok))bump('nw');const r=Studio.review(cur,grade(cur,ok,counted),ok,counted,skill)
     if(ok&&!counted)saveWord(r.w);else saveLinked(r.w,sib);bump('reviews');
     c.result={ok,leveled:r.leveled,status:r.w.status};
     if(ok)ss.right++;else ss.wrong++;
     if(ok&&c.ctxOpen)ss.helped=(ss.helped||0)+1;
     if(r.leveled)ss.up++;if(r.w.status===5&&r.leveled)ss.learned++;
-    if(!ok&&!ss.again.has(cur.k)){ss.again.add(cur.k);const lo=Math.min(q.length,ss.i+4);q.splice(lo+Math.floor(Math.random()*(q.length-lo+1)),0,cur.k);ss.total++}
+    if(!ok){ss.again.add(cur.k);armRetry()}
     persistNow();
     if(LS.get('lx-autospeak',true)&&(c.mode==='choice'||ru))speak(cur.w||cur.k);
   };
@@ -2515,11 +3001,11 @@ function renderCardState(queue){
   $('#knowIt')&&($('#knowIt').onclick=()=>{if(session!==ss||ss.cur!==c||c.answered!==null)return;const cur=S.words.get(c.k);if(!cur)return;saveLinked({...cur,status:5,streak:0,due:Date.now()+60*864e5},siblings(cur.k));ss.learned++;ss.i++;ss.done++;ss.cur=null;persistNow();renderCards();speakCurrent()});
 }
 function speakCurrent(){const s=session;if(!s||s.i>=s.q.length||(s.cur&&s.cur.dir==='ru')||!LS.get('lx-autospeak',true))return;const w=S.words.get(s.q[s.i]);if(w)speak(w.w||w.k)}
-function startSession(keys,ahead){keys=shuffle(oneFormEach(keys).slice());if(!keys.length)return;session={q:keys,i:0,total:keys.length,done:0,again:new Set(),ahead:!!ahead,right:0,wrong:0,up:0,learned:0,cur:null};persistNow();renderCards();speakCurrent()}
+function startSession(keys,ahead){keys=shuffle(oneFormEach(keys.filter(k=>!waitingRetry(S.words.get(k)))).slice());if(!keys.length)return;session={q:keys,i:0,total:keys.length,done:0,again:new Set(),ahead:!!ahead,right:0,wrong:0,up:0,learned:0,cur:null};persistNow();renderCards();speakCurrent()}
 
 /* ================= progress (real data only) ================= */
 const STEPS=[0,250,500,1000,2000,3000,5000,8000,12000,16000,20000];
-let restoreArm=false;
+
 const RU_MON=['янв.','февр.','марта','апр.','мая','июня','июля','авг.','сент.','окт.','нояб.','дек.'],RU_MONTH=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 function gramDays(){let g=null;try{g=window.__NATIVE_GRAMMAR}catch(e){}if(!g||typeof g!=='object')g=LS.get('gr1',null);return (g&&g.days)||{}}
 function periodRows(kind){
@@ -2610,14 +3096,14 @@ function renderProgress(queue=dueKeys()){
     <div class="panel"><h2>Данные</h2>
       <div class="small muted">В копию входят тексты, слова, прогресс и грамматика. Сохрани файл, прежде чем очищать данные браузера или менять устройство.</div>
       <div class="row"><button class="btn" id="expJson">Резервная копия</button><button class="btn" id="expCsv">Слова в CSV (для Anki)</button></div>
-      <div class="row"><button class="btn ${restoreArm?'danger':''}" id="impJson">${restoreArm?'Выбрать файл копии':'Восстановить из копии'}</button>${restoreArm?'<span class="small muted">Полная копия добавит недостающие тексты, слова и дни. Если уже есть занятия по грамматике, их замену нужно подтвердить отдельно. Ежедневная копия из папки Backups заменяет слова и прогресс целиком.</span>':''}</div>
+      <div class="row"><button class="btn" id="impJson">Выбрать копию для просмотра</button></div>
     </div>
     <div class="small muted">Статистика по дням ведётся с первого запуска. Ступени — шкала приложения по числу известных слов, а не уровень CEFR или LingQ.</div>`;
   document.querySelectorAll('[data-per]').forEach(b=>b.onclick=()=>{LS.set('lx-statper',b.dataset.per);const y=scrollY;renderProgress();scrollTo(0,y)});
   $('#grammarLevel').onclick=()=>openWorkshop('level')
   $('#expCsv')&&($('#expCsv').onclick=exportCsv);
   $('#expJson')&&($('#expJson').onclick=exportJson);
-  $('#impJson').onclick=()=>{if(!restoreArm){restoreArm=true;renderProgress();return}restoreArm=false;$('#backupIn').value='';$('#backupIn').click();renderProgress()};
+  $('#impJson').onclick=chooseBackup;
 }
 function chartKnown(days,known){
   const keys=Object.keys(days).filter(k=>days[k].known!=null||days[k].startKnown!=null).sort();
@@ -2665,7 +3151,7 @@ function exportCsv(){
 function grammarState(){let g=null;try{g=window.__NATIVE_GRAMMAR}catch(e){}if(!g||typeof g!=='object')g=LS.get('gr1',null);return g}
 function restoreGrammar(g){
   if(!LS.set('gr1',g)&&!NATIVE){
-    toast('В браузере нет места для грамматики. Текущий прогресс сохранён.');return false;
+    backupNotice('В браузере нет места для грамматики. Текущий прогресс сохранён.');return false;
   }
   window.__NATIVE_GRAMMAR=g;
   if(NATIVE)NB.post('saveGrammar',JSON.stringify(g));
@@ -2677,32 +3163,170 @@ function hasGrammarWork(g){
   if(!g)return false;
   return !!(g.wcur||g.clinicRun||['items','steps','mocks','spokenLog','free','say','tests','curs','clinic','preps','placement'].some(k=>Object.keys(g[k]||{}).length));
 }
+// Only these local values are portable. Never copy the whole settings store.
+function portablePractice(source,lessons={}){
+  const result={}
+  // Never serialize the studio object: it also contains provider credentials.
+  const prefs=source||LS.get('lx-studio',{})
+  for(const key of ['minutes','gap']){
+    const value=prefs?.[key]
+    if(value===undefined)continue
+    const valid=key==='minutes'?Number.isInteger(value)&&value>=10&&value<=360:
+      Number.isFinite(value)&&value>=0&&value<=5
+    if(valid)result[key]=value
+    else if(source)throw Error('Повреждены настройки времени или паузы в копии.')
+  }
+  if(!source){
+    const rows=TextPractice.readingDrafts()
+    if(rows.length)result.readingDrafts=rows
+  }else if(source.readingDrafts!==undefined){
+    for(const [key,draft] of TextPractice.readingDrafts(source.readingDrafts,lessons))result[key]=draft
+  }
+  // Only shared recall/quiz questions can expose a later objective answer.
+  for(const book of StoryShelf.books){
+    if(book.recall)continue
+    for(const [i,q] of book.questions.entries()){
+      const key='lx-reading-shown:'+book.slug+':'+i
+      if((source?source[key]:LS.get(key))===q.line)result[key]=q.line
+    }
+  }
+  for(const key of ['lx-theme','lx-dir','lx-autospeak',...TextPractice.listeningKeys]){
+    const value=source?source[key]:LS.get(key)
+    if(value===undefined)continue
+    if(key==='lx-theme'&&['auto','light','dark'].includes(value)||
+       key==='lx-dir'&&['en','ru','mix'].includes(value)||
+       key==='lx-autospeak'&&typeof value==='boolean')result[key]=value
+    else if(key.startsWith('lx-listen-first-')&&['right','wrong','skip','text'].includes(value?.result)&&typeof value.replay==='boolean'){
+      const record=TextPractice.listeningRecord(key,value)
+      // A local miss cannot establish the order of choices on another device.
+      if(source&&record.after?.some(id=>{
+        const prior=source['lx-listen-first-'+id]
+        return prior?.result!=='wrong'||prior.replay!==false
+      }))delete record.after
+      result[key]=record
+    }else if(source)throw Error('Повреждены настройки или результаты аудирования в копии.')
+  }
+  return result
+}
 function exportJson(){
   StudyPlan.flush();const g=grammarState();
-  saveFile('leksika-backup-'+today()+'.json',JSON.stringify({app:'leksika',v:2,lessons:Object.fromEntries(S.lessons),words:Object.fromEntries(S.words),kn:Object.fromEntries(S.kn),prog:S.prog,days:S.days,reviewSession:sessionData(),...(g?{grammar:g}:{})}));
+  saveFile('leksika-backup-'+today()+'.json',JSON.stringify({app:'leksika',v:2,practice:portablePractice(),lessons:Object.fromEntries(S.lessons),words:Object.fromEntries(S.words),kn:Object.fromEntries(S.kn),prog:S.prog,days:S.days,reviewSession:sessionData(),...(g?{grammar:g}:{})}));
+}
+function chooseBackup(){
+  $('#lxNotice').textContent=''
+  $('#backupIn').value=''
+  $('#backupIn').click()
+}
+function backupNotice(message,...args){
+  $('#lxNotice').textContent=message
+  toast(message,...args)
+}
+function previewBackup(d,apply){
+  const map=x=>x&&typeof x==='object'&&!Array.isArray(x)
+  const invalid=()=>{throw Error('Копия повреждена. Проверь формат данных или выбери другой файл.')}
+  if(!map(d))invalid()
+  const full=d.app==='leksika',course=d.app===undefined&&d.items&&d.steps&&d.days&&!d.words
+  const daily=d.app===undefined&&d.v&&d.words&&d.kn&&!d.lessons&&!d.practice&&!d.grammar
+  if(!full&&!course&&!daily||!course&&d.v!==undefined&&![1,2,3].includes(d.v))
+    throw Error('Формат или версия копии не поддерживается.')
+  const g=course?d:full?d.grammar:null
+  const {words={},kn={},prog={},days={},lessons={},practice={}}=d
+  const count=x=>Object.keys(x||{}).length
+  if(![words,kn,prog,days,lessons,practice].every(map)||
+     Object.values(kn).some(v=>v!==1&&v!==2)||
+     Object.keys(prog).some(id=>['__proto__','constructor','prototype'].includes(id))||
+     d.reviewSession!=null&&(!map(d.reviewSession)||!Array.isArray(d.reviewSession.again))||
+     Object.entries(words).some(([k,w])=>!map(w)||!k||w.k!==k)||
+     Object.values(lessons).some(l=>typeof l?.text!=='string')||
+     Object.values(prog).some(p=>!map(p))||
+     Object.entries(days).some(([k,r])=>!map(r)||!/^\d{4}-\d{2}-\d{2}$/.test(k))||
+     g!=null&&(!map(g.items)||!map(g.steps)||g.free!=null&&!map(g.free)))invalid()
+  const incoming=full?portablePractice(practice,lessons):{}
+  const keys=Object.keys(incoming)
+  const settings={'lx-theme':'тема','lx-dir':'направление карточек','lx-autospeak':'автоозвучка',
+    minutes:'цель на день'+(keys.includes('minutes')?' ('+incoming.minutes+' мин)':''),
+    gap:'пауза между фразами'+(keys.includes('gap')?' ('+incoming.gap+' с)':'')}
+  const names=present=>Object.keys(settings).filter(k=>keys.includes(k)===present).map(k=>settings[k]).join(', ')||'нет'
+  if(course?!hasGrammarWork(g):daily?!count(words)&&!count(kn):
+    ![words,kn,prog,days,lessons,incoming].some(count)&&!hasGrammarWork(g)&&!d.reviewSession?.again?.length)
+    throw Error('В копии нет данных для восстановления.')
+  const lines=[]
+  if(!course){
+    const bases=new Set(Object.values(words).map(w=>w.senseOf||w.k))
+    lines.push('Слов и фраз — '+bases.size+' · значений — '+count(words)+' · отметок знания — '+count(kn),
+      'Текстов — '+(full?count(lessons):0)+' · позиций — '+Object.values(prog).filter(p=>Number.isFinite(p.pos)).length+' · дней — '+count(days))
+  }
+  if(full){
+    let reading=0
+    for(const [id,p] of Object.entries(prog)){
+      const book=lessons[id]&&StoryShelf.forText(lessons[id].text)
+      if(book&&p.meaningFirst?.slug===book.slug)
+        reading+=book.questions.filter(q=>['right','wrong'].includes(p.meaningFirst.answers?.[q.line])).length
+    }
+    lines.push('Ответов по чтению — '+reading+' · записей аудирования (включая пропуски) — '+keys.filter(k=>k.startsWith('lx-listen-first-')).length,
+      'Черновиков «Своими словами» — '+keys.filter(k=>k.startsWith('lx-reading-recall:')).length)
+  }
+  if(g){
+    const written=Object.values(g.free||{}).filter(v=>v?.t?.trim?.()).length+(g.wcur?.text?.trim?.()?1:0)
+    lines.push('Заданий грамматики — '+count(g.items)+' · письменных черновиков — '+written)
+  }
+  lines.push('Настройки в файле — '+names(true),'Отсутствуют — '+names(false))
+  const dialog=document.createElement('dialog')
+  dialog.id='backupPreview'
+  dialog.setAttribute('aria-labelledby','backupTitle')
+  dialog.innerHTML='<h2 id="backupTitle">В резервной копии</h2>'+lines.map(s=>'<p>'+esc(s)+'</p>').join('')+
+    '<p><b>'+ (course?'Заменит весь прогресс грамматики.':daily?'Заменит словарь и восстановит прогресс из ежедневной копии. Слова вне копии будут удалены.':
+    'Добавит недостающие данные. Текущие настройки и первые ответы сохранятся.'+(g?' Замену существующего прогресса грамматики нужно подтвердить отдельно.':''))+'</b></p>'+
+    '<div class="row"><button class="btn" autofocus id="backupCancel">Отмена</button><button class="btn '+(full?'primary':'danger')+'" id="backupConfirm">'+(full?'Объединить':'Заменить')+'</button></div>'
+  const back=$('#impJson')||document.activeElement
+  const close=()=>{dialog.close?.();dialog.remove();back?.focus()}
+  dialog.oncancel=e=>{e.preventDefault();close()}
+  dialog.querySelector('#backupCancel').onclick=close
+  dialog.querySelector('#backupConfirm').onclick=async()=>{
+    if(!dialog.isConnected)return
+    const origin=view
+    close()
+    try{await apply(incoming,course,daily)}catch{backupNotice('Не удалось завершить импорт. Проверь свободное место и данные.')}
+    if(origin===view&&!back.isConnected)$('#impJson')?.focus()
+  }
+  document.body.append(dialog)
+  if(dialog.showModal)dialog.showModal()
+  else dialog.setAttribute('open','')
 }
 $('#backupIn').onchange=async e=>{
   const f=e.target.files&&e.target.files[0];if(!f)return;
   try{
     const d=JSON.parse(decodeText(await f.arrayBuffer()));
-    if(d&&!d.app&&d.items&&d.steps&&d.days&&!d.words){   /* a grammar file from the daily copies */
-      toast(`Прогресс грамматики из копии: пройдено тем ${Object.keys(d.steps).length}. Заменить им текущий?`,'Заменить',()=>{if(restoreGrammar(d))toast('Грамматика восстановлена')});return}
-    if(d&&!d.app&&d.v&&d.words&&d.kn){   /* a daily copy made by the iPhone app: it holds words and progress, not texts */
-      toast(`Автокопия: ${fmtN(Object.keys(d.words).length)} слов в изучении. Заменить ею текущие слова и прогресс?`,'Заменить',()=>{
+    previewBackup(d,(incoming,course,daily)=>applyBackup(d,incoming,course,daily))
+  }catch(err){
+    const safe=/^(Копия повреждена|Формат или версия|В копии нет|Повреждены настройки|Повреждён черновик)/
+    backupNotice(safe.test(err.message)?err.message:'Не удалось прочитать копию. Проверь файл JSON.',null,null,5500)
+  }
+}
+async function applyBackup(d,incoming,course,daily){
+    if(course){if(restoreGrammar(d))backupNotice('Грамматика восстановлена');return}
+    if(daily){
         for(const k of [...S.words.keys()])if(!d.words[k])vocabWrite(k,null,undefined);
         for(const k of [...S.kn.keys()])if(!d.kn[k])vocabWrite(k,undefined,0);
         for(const [k,w] of Object.entries(d.words))if(w&&w.k)vocabWrite(k,w,undefined);
         for(const [k,v] of Object.entries(d.kn))if(!d.words[k])vocabWrite(k,undefined,v);
         for(const [id,pr] of Object.entries(d.prog||{}))setProg(id,pr,0);
         if(d.days)S.days={...d.days};
-        persistLocal();toast('Слова и прогресс заменены копией');renderView()});
-      return}
-    if(!d||d.app!=='leksika')throw new Error('Это не резервная копия «Лексики».');
-    toast('Восстанавливаю…');
+        persistLocal();backupNotice('Слова и прогресс заменены копией');renderView()
+        return
+    }
+    backupNotice('Восстанавливаю…');
     for(const [id,l] of Object.entries(d.lessons||{}))if(!S.lessons.has(id))await putLesson(id,l);
     for(const [k,w] of Object.entries(d.words||{}))if(w&&w.k&&!S.words.has(k))vocabWrite(k,ReaderWords.usable(w.tr)?w:{...w,tr:ReaderWords.get(k,w.ctx).tr},undefined);
     for(const [k,v] of Object.entries(d.kn||{}))if(!S.kn.has(k)&&!S.words.has(k))vocabWrite(k,undefined,v);
-    for(const [id,p] of Object.entries(d.prog||{}))if(!S.prog[id])setProg(id,p,0);
+    const sourceErrors=TextPractice.backupReadingErrors(d);
+    for(const [id,p] of Object.entries(d.prog||{})){
+      if(!p||typeof p!=='object'||Array.isArray(p))continue;
+      const {meaningFirst,...rest}=p;
+      const first=meaningFirst&&TextPractice.mergeReadingFirst(id,d.lessons?.[id]?.text,meaningFirst,sourceErrors);
+      if(!S.prog[id])setProg(id,first?{...rest,meaningFirst:first}:rest,0);
+      else if(first)setProg(id,{meaningFirst:first},0);
+    }
     for(const [day,r] of Object.entries(d.days||{})){
       if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!r||typeof r!=='object')continue;
       if(!S.days[day])S.days[day]=r;
@@ -2710,24 +3334,37 @@ $('#backupIn').onchange=async e=>{
       if(db)await queue('day',()=>db.collection('days').doc(day).set(S.days[day]));
     }
     if(!session&&d.reviewSession&&Array.isArray(d.reviewSession.again))session=restoreSession(d.reviewSession);
+    const {minutes,gap,...other}=incoming
+    const local=LS.get('lx-studio',{})||{}
+    const add={}
+    if(minutes!==undefined&&local.minutes===undefined)add.minutes=minutes
+    if(gap!==undefined&&local.gap===undefined)add.gap=gap
+    if(Object.keys(add).length&&!LS.set('lx-studio',{...local,...add}))
+      throw Error('Недостаточно места для настроек.')
+    // The imported day may have a different goal. Keep the user's time and weights.
+    if((local.minutes!==undefined||add.minutes!==undefined)&&S.days[today()]?.study)StudyPlan.resize()
+    for(const [key,value] of Object.entries(other)){
+      if(localStorage.getItem(key)!==null||key.startsWith('lx-reading-recall:')&&sessionStorage.getItem(key)!==null)continue
+      if(!LS.set(key,value))throw Error('Недостаточно места для настроек и результатов аудирования.')
+      if(key==='lx-theme')applyTheme()
+    }
     persistLocal();renderView();
     if(d.grammar&&typeof d.grammar==='object'&&d.grammar.items&&d.grammar.steps){
       const cur=grammarState();
       if(hasGrammarWork(cur)&&JSON.stringify(cur)!==JSON.stringify(d.grammar)){
         const before=Object.keys(cur.items||{}).length,after=Object.keys(d.grammar.items).length;
-        toast('Недостающие данные добавлены. Заменить грамматику вместе с эссе и речью? Заданий сейчас '+before+', в копии '+after+'.','Заменить',()=>{
-          if(restoreGrammar(d.grammar))toast('Грамматика восстановлена')
+        backupNotice('Недостающие данные добавлены. Заменить грамматику вместе с черновиками, эссе и речью? Заданий сейчас '+before+', в копии '+after+'.','Заменить',()=>{
+          if(restoreGrammar(d.grammar))backupNotice('Грамматика восстановлена')
         },18000);
         return;
       }
       if(!restoreGrammar(d.grammar))return;
     }
-    toast('Копия восстановлена');
-  }catch(err){toast((err&&err.message)||'Не удалось прочитать копию')}
-};
+    backupNotice('Копия восстановлена');
+}
 
 /* ================= misc ================= */
-addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet)closeSheet()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&sheet){e.preventDefault();closeSheet()}});
 window.LXStudio=Studio;window.LXStudy=StudyPlan;StudyPlan.start();init();
 </script>
 </body></html>

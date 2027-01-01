@@ -7,6 +7,7 @@ protocol KokoroOutput: AnyObject {
     func setGap(_ seconds: Double)
     func enqueue(_ clip: KokoroClip, played: @escaping @MainActor () -> Void) throws
     func start() throws
+    func setPaused(_ value: Bool)
     func stop()
 }
 
@@ -36,6 +37,13 @@ final class KokoroPlayback {
         self.rate = rate
         self.onStart = onStart
         output.interrupted = { [weak self] in self?.stop() }
+    }
+
+    private var paused = false
+    func setPaused(_ value: Bool) {
+        guard !stopped, value != paused else { return }
+        paused = value
+        output.setPaused(value)
     }
 
     private func check() throws {
@@ -200,10 +208,24 @@ final class SpeechInterval {
         seconds = SpeechTiming(["gap":value]).gap
         sleeper?.cancel()
     }
+    private var held: ContinuousClock.Instant?
+    private var offset: Duration = .zero
+    func setPaused(_ value: Bool) {
+        if value {
+            if held == nil { held = .now }
+        } else if let start = held {
+            offset += ContinuousClock.now - start
+            held = nil
+        }
+        sleeper?.cancel()
+    }
+
     func wait(since: ContinuousClock.Instant) async throws {
+        let baseline = offset
         while true {
             try Task.checkCancellation()
-            let deadline = since.advanced(by: .seconds(seconds))
+            let deadline = held != nil ? ContinuousClock.now.advanced(by: .seconds(60))
+                : since.advanced(by: .seconds(seconds) + (offset - baseline))
             guard deadline > .now else { return }
             let timer = Task<Void, Never> { try? await Task.sleep(until:deadline, clock:.continuous) }
             sleeper = timer
@@ -301,7 +323,15 @@ final class KokoroEngine: KokoroOutput {
             queue: .main) { [weak self] _ in
             Task { @MainActor in self?.interrupted?() }
         })
-        node.play()
+        if !paused { node.play() }
+    }
+
+    // Keep the scheduled PCM and time-pitch unit intact, including gap frames.
+    private var paused = false
+    func setPaused(_ value: Bool) {
+        paused = value
+        guard !stopped, engine.isRunning else { return }
+        if value { node.pause() } else { node.play() }
     }
 
     func stop() {

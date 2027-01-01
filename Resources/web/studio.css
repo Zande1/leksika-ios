@@ -11,3 +11,8 @@
 #lx-studio .feedback,#lx-studio p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:14px 0}
 #lx-studio .row{flex-wrap:wrap}
 #toast{z-index:150}
+#lx-studio .practice-shortcuts{padding:12px 0;font-size:15px}
+#lx-studio .practice-shortcuts .grid{margin:6px 0;gap:2px 8px}
+#lx-studio .practice-shortcuts .btn{padding:7px;font-size:14px}
+#lx-studio .practice-shortcuts small{display:block;color:var(--muted);line-height:1.35}
+#lx-plan > .study-row{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-top:6px}

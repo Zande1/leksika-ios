@@ -7,6 +7,6 @@ module.exports=function load(data,generate=false){
  if(data)w.localStorage.setItem('gr1',JSON.stringify(data))
  w.scrollTo=()=>{}
  const script=[...d.scripts].map(x=>x.src?(generate&&x.getAttribute('src')==='word-index.js'?'const VOCAB=new Set()':read(x.getAttribute('src'))):x.textContent).join('\n')
- w.eval(script+';window.bank={Placement,Prepositions,MeaningCards,Coach,SpeechReview,Writing,ITEMS,UNITS,S,canon,VOCAB,courseCheck,go,dayKey,addDays,startSession,trackable,skillKey,clinicRanks,clinicQueue,dueIds,saveNow,render,get session(){return session}}')
+ w.eval(script+';window.bank={check,Placement,Prepositions,MeaningCards,Coach,SpeechReview,Writing,ITEMS,UNITS,S,canon,VOCAB,courseCheck,go,dayKey,addDays,startSession,trackable,skillKey,clinicRanks,clinicQueue,dueIds,saveNow,render,get session(){return session}}')
  return {w,d,api:w.bank,$:s=>d.querySelector(s)}
 }

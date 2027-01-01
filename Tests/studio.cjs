@@ -5,6 +5,30 @@ const {w,d}=h,$=id=>d.querySelector('#lx-'+id)
 w.st=h.api.Studio;w.data=h.api.S
 async function test(){
  const tick=()=>new Promise(r=>setTimeout(r,25))
+ const v=host({data:{words:Object.fromEntries(['train','hat','bus','road','coat','shop'].map((k,i)=>[k,{k,w:k,tr:['поезд','шляпа','автобус','дорога','пальто','магазин'][i],status:2,due:1,last:1}])),days:{},lessons:{},kn:{},prog:{}},storage:{'lx-dir':'ru','lx-autospeak':false}})
+ await tick()
+ v.run("view='cards';startSession(['train'],false)")
+ v.click('[data-o="'+v.api.session.cur.opts.findIndex(o=>o.ok)+'"]')
+ const stats=()=>v.run('dayRec().checks')
+ assert.equal(stats().choice.join(), '1,1')
+ assert(!stats().recall&&!v.api.S.words.get('train').skills.recall)
+ const dates=()=>v.run('JSON.stringify([...S.words.values()].map(x=>[x.k,x.due,x.practiceStep]))')
+ const before=dates()
+ v.api.Studio.home();v.click('#lx-recall')
+ const reveal=()=>{v.click('#lx-hearIt');v.click('#lx-reveal')}
+ reveal();assert(v.$('#lx-good'));v.click('#lx-good')
+ let say
+ v.w.SpeechSynthesisUtterance=class{}
+ v.w.speechSynthesis={speak(u){say=u},cancel(){}}
+ v.click('#lx-hearIt');say.onerror({error:'voice-unavailable'});v.click('#lx-reveal')
+ assert(v.$('#lx-good'));v.click('#lx-bad')
+ assert.equal(stats().recall.join(),'1,2')
+ v.click('#lx-hearIt');say.onstart();say.onerror({error:'interrupted'});v.click('#lx-reveal')
+ assert(!v.$('#lx-good'));v.click('#lx-continue')
+ assert.equal(stats().recall.join(),"1,2");assert.equal(dates(),before)
+ v.enter('#lx-answer','another valid wording');v.click('#lx-reveal');v.click('#lx-good')
+ assert.equal(stats().recall.join(),"2,3");assert.equal(dates(),before)
+ v.close()
  await tick()
  assert.ok(w.data.words.get('work'))
  w.st.home();assert($('plan6'));assert(!$('plan4'));$('config').click();$('fsrs').value='on';$('save').click()

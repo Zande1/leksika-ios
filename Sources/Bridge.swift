@@ -16,6 +16,46 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
     let speaker = Speaker()
     let voiceRecorder = VoiceRecorder()
     private var readerQueue = 0
+    // Never stop the reader's synthesizer or replace its buffered audio for a lookup.
+    private let wordSynth = AVSpeechSynthesizer()
+    private var wordPlayer: AVAudioPlayer?
+    private var wordTask: Task<Void, Never>?
+
+    private func stopWord() {
+        wordTask?.cancel()
+        wordTask = nil
+        wordPlayer?.stop()
+        wordPlayer = nil
+        wordSynth.stopSpeaking(at: .immediate)
+    }
+
+    private func readerWord(_ data: [String: Any]) {
+        guard readerQueue > 0, services.readerPaused, !voiceRecorder.isRecording,
+              (data["queue"] as? NSNumber)?.intValue == readerQueue,
+              let text = data["text"] as? String, !text.isEmpty else { return }
+        stopWord()
+        let queue = readerQueue
+        let rate = SpeechTiming(data).rate
+        if data["tts"] as? String != "Kokoro" {
+            wordSynth.speak(speaker.utterance(text, rate: rate, voiceId: data["voice"] as? String))
+            return
+        }
+        wordTask = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            do {
+                let audio = try await services.audio(text, data)
+                guard !Task.isCancelled, readerQueue == queue, services.readerPaused else { return }
+                let player = try AVAudioPlayer(data: audio)
+                player.enableRate = true
+                player.rate = Float(rate)
+                wordPlayer = player
+                if player.play() { return }
+            } catch {}
+            if !Task.isCancelled, readerQueue == queue, services.readerPaused {
+                web?.evaluateJavaScript("if(window.__spk?.wordFailed) window.__spk.wordFailed(\(queue))")
+            }
+        }
+    }
 
     init(translator: Translator) {
         self.translator = translator
@@ -24,11 +64,12 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         // progress is reported back to the page as it plays.
         speaker.onSentence = { [weak self] i in
             guard let self, self.readerQueue > 0 else { return }
-            self.web?.evaluateJavaScript("window.__spk?.onSent(\(i),\(self.readerQueue))")
+            self.web?.evaluateJavaScript("window.__spk?.onSent(\(i),\(self.readerQueue),'Apple')")
         }
         speaker.onQueueEnd = { [weak self] done in
             guard let self, self.readerQueue > 0 else { return }
             let token = self.readerQueue
+            self.stopWord()
             self.readerQueue = 0
             self.web?.evaluateJavaScript("window.__spk?.onEnd(\(done),\(token))")
         }
@@ -42,6 +83,10 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
         let data = body["data"] as? [String: Any] ?? [:]
 
         switch type {
+        case "readerWord":
+            readerWord(data)
+        case "stopWord":
+            if (data["queue"] as? NSNumber)?.intValue == readerQueue { stopWord() }
         case "vault", "serviceInfo", "chatAPI", "clearMedia", "preload":
             guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.host == "local",
                   message.frameInfo.request.url?.scheme == "app" else { break }
@@ -111,6 +156,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
             if voiceRecorder.isRecording { reply(id, false, ["code": "recording"]); break }
             let text = data["text"] as? String ?? ""
             let rate = (data["rate"] as? NSNumber)?.doubleValue ?? 0.9
+            stopWord()
             readerQueue = 0
             services.stop()
             speaker.stop()
@@ -128,7 +174,15 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
                 }
             } else { speaker.speak(text:text,rate:rate,voiceId:data["voice"] as? String,done:finish) }
 
+        case "pauseReader", "resumeReader":
+            guard readerQueue > 0, (data["queue"] as? NSNumber)?.intValue == readerQueue else { break }
+            let paused = type == "pauseReader"
+            if !paused { stopWord() }
+            services.pauseReader(paused)
+            speaker.pauseReader(paused)
+
         case "stop":
+            stopWord()
             readerQueue = 0
             services.stop()
             speaker.stop()
@@ -151,23 +205,41 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
                 guard let i = (item["i"] as? NSNumber)?.intValue, let t = item["text"] as? String else { return nil }
                 return (i, t)
             }
+            stopWord()
             readerQueue = 0
             services.stop()
             speaker.stop()
             readerQueue = (data["queue"] as? NSNumber)?.intValue ?? 0
+            let queueID = readerQueue
             var settings = data
             let fallback: (Int) -> Void = { [weak self] index in
+                guard self?.readerQueue == queueID else { return }
                 if data["tts"] as? String != "Apple", let latest = self?.services.interval.seconds {
                     settings["gap"] = latest
                 }
+                let voiceID = data["voice"] as? String
+                if voiceID.flatMap({ AVSpeechSynthesisVoice(identifier: $0) }) == nil,
+                   AVSpeechSynthesisVoice(language: "en-US") == nil {
+                    self?.web?.evaluateJavaScript("window.__spk?.onNoVoice?.(\(queueID))")
+                    self?.speaker.onQueueEnd?(false)
+                    return
+                }
                 self?.speaker.speakQueue(Array(items.dropFirst(index)),rate:data["rate"] as? Double ?? 0.9,
                     voiceId:data["voice"] as? String, timing:SpeechTiming(settings),
-                    title:data["title"] as? String ?? "Лексика")
+                    title:data["title"] as? String ?? "Лексика", paused:self?.services.readerPaused == true)
             }
             if let tts = data["tts"] as? String, tts != "Apple" {
-                services.play(items,data,onStart:{ [weak self] i in self?.speaker.onSentence?(i) }) { [weak self] i,err in
+                let engine = tts == "Kokoro" ? "Kokoro" : "Онлайн"
+                services.play(items,data,onStart:{ [weak self] i in
+                    guard let self, self.readerQueue == queueID else { return }
+                    self.web?.evaluateJavaScript("window.__spk?.onSent(\(i),\(queueID),'\(engine)')")
+                }) { [weak self] i,err in
+                    guard self?.readerQueue == queueID else { return }
                     if err is CancellationError { self?.speaker.onQueueEnd?(false) }
-                    else if let err { self?.warn(err); fallback(i) }
+                    else if err != nil {
+                        self?.web?.evaluateJavaScript("window.__spk?.onFallback?.(\(queueID))")
+                        fallback(i)
+                    }
                     else { self?.speaker.onQueueEnd?(true) }
                 }
             } else { fallback(0) }
@@ -187,6 +259,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
 
         // Speaking practice: record an answer, then give back what was said as text.
         case "recStart":
+            stopWord()
             readerQueue = 0
             services.stop()
             speaker.stop()
@@ -206,6 +279,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUI
             }
 
         case "recPlay":
+            stopWord()
             readerQueue = 0
             services.stop()
             speaker.stop()
@@ -481,6 +555,46 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     private var queued: [ObjectIdentifier: Int] = [:]
     private var remaining: [(Int, AVSpeechUtterance)] = []
     private var gapJob: Task<Void, Never>?
+    private var held = false
+    private var activePart: AVSpeechUtterance?
+    private var wordStart: Int?
+    private var deferredNext = false
+
+    func pauseReader(_ value: Bool) {
+        guard held != value else { return }
+        held = value
+        interval.setPaused(value)
+        if value {
+            if activePart != nil { synth.pauseSpeaking(at: .immediate) }
+            return
+        }
+        if deferredNext { deferredNext = false; speakNext(); return }
+        guard let part = activePart else { return }
+        // AVSpeechSynthesizer has no seek. Only restart at an actual delegate
+        // range for this utterance. Discard its old completion before stopping.
+        if synth.isPaused, let start = wordStart, start > 0,
+           let index = queued.removeValue(forKey: ObjectIdentifier(part)) {
+            let tail = AVSpeechUtterance(string: (part.speechString as NSString).substring(from: start))
+            tail.voice = part.voice
+            tail.rate = part.rate
+            synth.stopSpeaking(at: .immediate)
+            remaining.append((index,tail))
+            speakNext()
+        } else {
+            synth.continueSpeaking()
+        }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
+        willSpeakRangeOfSpeechString range: NSRange, utterance: AVSpeechUtterance) {
+        let key = ObjectIdentifier(utterance)
+        let text = utterance.speechString
+        guard let r = Range(range, in: text), !r.isEmpty,
+              text[r].contains(where: { $0.isLetter || $0.isNumber }) else { return }
+        Task { @MainActor in
+            if !self.held, self.queued[key] != nil { self.wordStart = range.location }
+        }
+    }
     let interval = SpeechInterval()
     var advancing: Bool { !queued.isEmpty && synth.isSpeaking && !synth.isPaused }
     var onSentence: ((Int) -> Void)?
@@ -539,6 +653,11 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func stop() {
+        held = false
+        deferredNext = false
+        activePart = nil
+        wordStart = nil
+        interval.setPaused(false)
         // An old didCancel must not end a newly started Kokoro queue.
         queued.removeAll()
         remaining.removeAll()
@@ -547,7 +666,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         synth.stopSpeaking(at: .immediate)
     }
 
-    private func utterance(_ text: String, rate: Double, voiceId: String?) -> AVSpeechUtterance {
+    fileprivate func utterance(_ text: String, rate: Double, voiceId: String?) -> AVSpeechUtterance {
         let u = AVSpeechUtterance(string: text)
         let r = AVSpeechUtteranceDefaultSpeechRate * Float(rate)
         u.rate = min(max(r, AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
@@ -561,8 +680,9 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
 
     /// Apple speech, including fallback, follows the same gap and repeat
     /// settings as Kokoro. No delay is derived from the number of words.
-    func speakQueue(_ items: [(Int, String)], rate: Double, voiceId: String?, timing: SpeechTiming, title: String) {
+    func speakQueue(_ items: [(Int, String)], rate: Double, voiceId: String?, timing: SpeechTiming, title: String, paused: Bool = false) {
         stop()
+        pauseReader(paused)
         guard !items.isEmpty else { onQueueEnd?(true); return }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -578,7 +698,10 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     private func speakNext() {
+        if held { deferredNext = true; return }
         guard let (index, part) = remaining.popLast() else { onQueueEnd?(true); return }
+        activePart = part
+        wordStart = nil
         queued[ObjectIdentifier(part)] = index
         synth.speak(part)
     }
@@ -596,7 +719,10 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
         let key = ObjectIdentifier(utterance)
         Task { @MainActor in
-            if let i = self.queued[key] { self.onSentence?(i) }
+            if let i = self.queued[key] {
+                if self.held { self.synth.pauseSpeaking(at: .immediate) }
+                self.onSentence?(i)
+            }
         }
     }
 
@@ -604,7 +730,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         let key = ObjectIdentifier(utterance)
         Task { @MainActor in
             self.callbacks.removeValue(forKey: key)?(true)
-            if self.queued.removeValue(forKey: key) != nil { self.finishedPart() }
+            if self.queued.removeValue(forKey: key) != nil { self.activePart = nil; self.finishedPart() }
         }
     }
 

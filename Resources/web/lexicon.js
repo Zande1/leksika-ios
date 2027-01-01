@@ -1,6 +1,20 @@
 // Shared by reading, vocabulary exercises and cards. Lookups never send the text away.
 const ReaderWords=(()=>{
  const extra={
+  times:'времена, периоды',customers:'клиенты, посетители',table:'стол, таблица',trolley:'тележка',exit:'выход',finish:'заканчивать',tray:'поднос',helping:'помощь, помогая',person:'человек',clean:'чистый, убирать',
+  inviting:'приглашая, приглашение',sunday:'воскресенье',ana:'Ана',parents:'родители',moving:'переезд, движение',promised:'обещал, обещала',please:'пожалуйста',"don't":'не (do not)',count:'считать, учитывать',food:'еда',use:'использовать',house:'дом',
+  hi:'привет',enjoyed:'получил удовольствие от',article:'статья, артикль',school:'школа',opening:'начало, открытие',want:'хотеть',visit:'посетить',say:'говорить',watering:'полив',system:'система',saves:'экономит, спасает',lot:'много (a lot)',reader:'читатель',wondering:'задаваясь вопросом',much:'много',caretaker:'завхоз, смотритель',figures:'цифры, показатели',both:'оба, обе',years:'годы',happy:'счастливый, рад',share:'делиться',single:'единственный, один',those:'те',numbers:'числа, номера',enough:'достаточно',revised:'исправленный, пересмотренный',
+  anna:'Анна',ben:'Бен',yes:'да',"i'm":'я (I am)',working:'работающий, работаю',"there's":'есть, имеется',outside:'снаружи, перед',"i'd":'я бы (I would)',hate:'ненавидеть, очень не хотеть',shall:'в Shall I…? — предложить свою помощь',big:'большой',thanks:'спасибо',
+  maya:'Майя',six:'шесть',"o'clock":'часов (о времени)',film:'фильм',wants:'хочет',showing:'сеанс, показ',fifteen:'пятнадцать',website:'сайт',late:'поздний, поздно',show:'показ, сеанс, показывать',finishes:'заканчивается',past:'после, мимо',sister:'сестра',might:'возможно, может',able:'способный',drive:'вести машину, отвезти',great:'отлично, отличный',"let's":'давай, давайте',tickets:'билеты',
+  mine:'мой, моя, моё, мои',left:'налево, левый, покинул',drawing:'рисунок, чертёж',more:'ещё, больше, более',try:'попытка, пытаться',journey:'путь, поездка, путешествие',
+  cold:'холодный, холодно',put:'класть, положил',looked:'посмотрел, выглядел',gloves:'перчатки',car:'машина',never:'никогда',carry:'носить с собой',toys:'игрушки',holding:'держа, держащий',just:'только, как раз',like:'как, подобно, нравиться',looking:'глядя, в поисках',son:'сын',laughed:'рассмеялись',exchanged:'обменялись',coats:'пальто',this:'этот, это',
+  'put on':'надеть','looked for':'искал, искала','looking for':'в поисках','just like':'точно как','toy car':'игрушечная машинка',
+  teacher:'учитель',gave:'дал, дала',maps:'карты',town:'город',street:'улица',names:'названия, имена',buildings:'здания',partner:'напарник, партнёр',leo:'Лео',all:'все, весь',turn:'поворачивать',bank:'банк, берег',ask:'спрашивать, просить',used:'использовал',library:'библиотека',
+  'turn left':'повернуть налево','back to back':'спиной друг к другу','on my first try':'с первой попытки',
+  science:'наука, естествознание',class:'занятие, класс',plant:'растение, завод',gets:'получает',water:'вода',knew:'знал, знала',well:'хорошо',recording:'запись',given:'данный, выданный',speaking:'говорение, разговор',faster:'быстрее',until:'пока не, до',brother:'брат',slow:'медленный, замедлять',down:'вниз',word:'слово',follow:'следовать, понимать ход мысли',reading:'чтение',sheet:'лист',paper:'бумага',drop:'капля, падать',roots:'корни',leaf:'лист растения',version:'вариант, версия',seconds:'секунды',including:'включая',pauses:'паузы',finished:'закончил, закончила',picture:'рисунок, изображение',
+  'slow down':'замедлиться','sheet of paper':'лист бумаги','drop of water':'капля воды','the drawing':'рисунок, чертёж',
+  bakery:'пекарня',delivers:'доставляет',hotel:'гостиница',friday:'пятница',send:'отправлять',rolls:'булочки, рулоны',weekend:'выходные',thursday:'четверг',sent:'отправил, отправила',message:'сообщение',asking:'спрашивая, с просьбой',already:'уже',packed:'упаковал, упакованный',because:'потому что',group:'группа',cyclists:'велосипедисты',staying:'проживание, пребывание',adding:'добавление',called:'позвонил, назвал',total:'общее количество, итог',wanted:'хотел, хотела',ones:'те, которые',order:'заказ, порядок',changes:'меняется, изменения',box:'коробка',
+  'in all':'всего','twelve more':'ещё двенадцать','was staying':'остановился, проживал','check the total':'уточнить общее количество',
   'take':'брать, занимать', 'leave':'уезжать, оставлять','leaving':'уезжая, покидая','monday':'понедельник','melbourne':'Мельбурн',
   'at':'у, в, на','by':'к сроку, рядом с','seven':'семь','eight':'восемь','station':'станция','train':'поезд, тренироваться',
   'platform':'платформа','doors':'двери','open':'открытый, открывать','run':'бежать','towards':'по направлению к',
@@ -109,7 +123,7 @@ const ReaderWords=(()=>{
   const words=new Map()
   for(const {key} of terms(text)){
    if(statusOf(key)===-1||words.has(key))continue
-   const saved=S.words.get(key)
+   const saved=S.words.get(senseAt(key,text))
    if(!saved&&key.length<3)continue
    const tr=saved?.tr||get(key).tr
    if(tr)words.set(key,tr)

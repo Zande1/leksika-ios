@@ -1,0 +1,55 @@
+const assert=require('node:assert/strict')
+const {host,tick}=require('./host.cjs')
+async function run(){
+ const h=host({before(w){w.speechSynthesis=undefined}})
+ const {api,$,click}=h
+ await tick()
+ api.S.prog.demo0={pos:4}
+ const snapshot=()=>JSON.stringify([api.S.prog,[...api.S.words],h.run('dueKeys()'),api.Studio.settings()])
+ const before=snapshot()
+ api.Studio.home()
+ click('#lx-roles')
+ for(const word of ['doctor','building number','schedule','platform six','room twenty',/park|café/]){
+  assert.equal($('#lx-roleResult').textContent,'')
+  click('#lx-compareRole')
+  await tick()
+  const examples=$('#lx-roleResult').querySelectorAll('[lang=en]')
+  assert.equal(examples.length,2)
+  for(const line of examples){
+   assert.match(line.textContent,new RegExp(word))
+   if($('#lx-role').selectedIndex>=4)assert.match(line.textContent.replace(/[^.!?]/g,''),/^[.!?]{3,5}$/)
+  }
+  click('#lx-roleAudio0')
+  click('#lx-retryRole')
+  assert.equal($('#lx-roleResult').textContent,'')
+  click('#lx-compareRole')
+  click('#lx-nextRole')
+  await tick()
+ }
+ for(const [question,key] of [['three','after four'],['fourteen','door code'],['whole week','Saturday'],['suitcase',/lift|elevator/],['avoid this','room number'],['find a seat',/river|my place/]]){
+  assert.equal($('#lx-partner').textContent,'')
+  click('#lx-compareRole')
+  await tick()
+  assert.ok(!$('#lx-studio').textContent.includes(question))
+  click('#lx-continueRole')
+  assert.ok($('#lx-partner').textContent.includes(question))
+  assert.equal($('#lx-roleResult').textContent,'')
+  click('#lx-playPartner')
+  await tick()
+  click('#lx-compareRole')
+  await tick()
+  const answers=$('#lx-roleResult').querySelectorAll('[lang=en]')
+  assert.equal(answers.length,2)
+  for(const line of answers)assert.match(line.textContent,new RegExp(key))
+  assert.ok(!$('#lx-continueRole'))
+  click('#lx-retryRole')
+  assert.ok($('#lx-partner').textContent.includes(question))
+  assert.equal($('#lx-roleResult').textContent,'')
+  click('#lx-skipRole')
+  await tick()
+ }
+ assert.equal(snapshot(),before)
+ h.close()
+ console.log('Six roles, two examples each, no voice, retry and preserved progress OK')
+}
+run().catch(e=>{console.error(e);process.exit(1)})

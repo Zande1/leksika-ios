@@ -34,9 +34,33 @@ function scheduleQuestions(ids,previous=[]){
 }
 function freshQueue(ids,o){
  if(o.resume)return ids
+ // Mix topics across the whole debt. Bound the quadratic answer-ordering pass.
+ if(o.kind==='review'&&ids.length>15){
+  const topics=new Map(),order=[]
+  for(const id of ids){
+   const u=ITEMS.get(id).u
+   if(!topics.has(u))topics.set(u,[])
+   topics.get(u).push(id)
+  }
+  const lists=[...topics.values()].map(a=>a.reverse())
+  while(lists.length){
+   for(let i=lists.length-1;i>=0;i--){
+    order.push(lists[i].pop())
+    if(!lists[i].length)lists.splice(i,1)
+   }
+  }
+  const queue=[]
+  for(let i=0;i<order.length;i+=15)queue.push(...scheduleQuestions(order.slice(i,i+15)))
+  return queue
+ }
  const history=S.rotation||(S.rotation={})
  const key=o.kind==='step'?o.unit+':'+o.step:o.key||o.kind
  const q=scheduleQuestions(ids,history[key]||[])
+ // Keep the rotation, but don't lead a targeted negative drill with today's known answer.
+ if(o.kind==='clinic'&&q.length&&negativeFocus(q[0])&&S.items[q[0]]){
+  const fresh=q.findIndex(id=>!S.items[id]&&negativeFocus(id)===negativeFocus(q[0]))
+  if(fresh>0)q.unshift(...q.splice(fresh,1))
+ }
  history[key]=q.slice()
  return q
 }
@@ -51,14 +75,16 @@ const beVariations=[
  ['You ___ right about the price.','You ___ early today.','You ___ very kind.']
 ]
 function variantFor(base,s){
- if(s.kind==='test')return base
+ if(s.kind==='test'||base.negativeGap||base.questionPair||negativeFocus(base.id))return base
  const retries=s.tried.has(base.id),review=s.kind==='review'||s.kind==='extra'
  const times=(S.items[base.id]?.r||0)+(S.items[base.id]?.w||0)
  let item=base
  if(review||retries){
   const used=new Set(s.shownIds||[]),recent=S.recentGrammar||[]
   const siblings=SIBS.get(base.u+'|'+base.rule+'|'+base.t)||[]
-  const choices=shuffle(siblings.filter(x=>x.id!==base.id&&!used.has(x.id)&&!s.q.includes(x.id)&&!x.test&&S.items[x.id]))
+  // Clinic retries are ungraded. A beginner may have no previously seen alternatives.
+  const freshChoice=retries&&s.kind==='clinic'&&base.t==='mc'
+  const choices=shuffle(siblings.filter(x=>x.id!==base.id&&!negativeFocus(x.id)&&!used.has(x.id)&&!s.q.includes(x.id)&&!x.test&&(S.items[x.id]||freshChoice)))
   const value=x=>(recent.includes(x.id)?-10:0)+(answerKey(x)!==s.lastKey?4:0)+(answerKey(x)!==answerKey(base)?1:0)
   choices.sort((a,b)=>value(b)-value(a))
   if(choices.length&&(!recent.includes(base.id)||value(choices[0])>=value(base))&&(retries||recent.includes(base.id)||answerKey(base)===s.lastKey))item=choices[0]

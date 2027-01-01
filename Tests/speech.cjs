@@ -37,6 +37,25 @@ async function load(native=false,gap=0,repeat=false,options={}){
  return {w,d,$,t,click,choose,end,speech,calls,run,close}
 }
 async function run(){
+ const slow=await load(false,0,false,{text:'Hi. Bye.'})
+ slow.w.speechSynthesis.speak=u=>slow.speech.push({u})
+ slow.w.localStorage.setItem('lx-auto-pages','true')
+ slow.w.speechSynthesis.pending=true
+ slow.click('#pbPlay')
+ slow.t.advance(6000)
+ assert.match(slow.$('#pbInfo').textContent,/Готовлю звук/)
+ assert.equal(slow.speech.length,1,'No automatic next sentence while waiting for a voice')
+ slow.t.advance(16000)
+ assert.equal(slow.run('reading'),null)
+ assert.equal(slow.run('readWords(curLesson)'),0)
+ slow.speech[0].u.onend()
+ assert.equal(slow.speech.length,1)
+ slow.click('#pbPlay');slow.t.advance(5000)
+ slow.w.speechSynthesis.pending=false
+ slow.speech.at(-1).u.onstart()
+ slow.end()
+ assert.equal(slow.speech.at(-1).u.text,'Bye.')
+ slow.close()
  for(const seconds of [0,0.5,1,2.25,5]){
   for(const repeat of [true,false]){
    const h=await load(false,seconds,repeat)

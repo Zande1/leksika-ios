@@ -53,7 +53,7 @@ const ReaderText=(()=>{
     let last=0
     for(const match of s.matchAll(new RegExp(WORD_RE.source,'g'))){
      const word=match[0],k=norm(word)
-     out+=esc(s.slice(last,match.index))+'<span class="w s'+statusOf(k)+'" data-n="'+(n++)+'" data-k="'+esc(k)+'">'+esc(word)+'</span>'
+     out+=esc(s.slice(last,match.index))+'<span role="button" tabindex="-1" aria-haspopup="dialog" class="w s'+statusOf(k)+'" data-n="'+(n++)+'" data-k="'+esc(k)+'">'+esc(word)+'</span>'
      last=match.index+word.length
     }
     out+=esc(s.slice(last))+'</span>'

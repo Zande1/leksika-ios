@@ -1,0 +1,28 @@
+const assert=require('node:assert/strict')
+const {host,tick}=require('./host.cjs')
+async function run(){
+ const h=host({storage:{gr1:{items:{'imp.33':{d:'2020-01-01',r:3,w:1}}}}})
+ const {api,click,$,enter}=h
+ await tick()
+ const state=()=>JSON.stringify([api.S.prog,h.run('dueKeys()'),h.run('gramInfo().due')])
+ api.Studio.home()
+ const before=state()
+ assert.match($('#lx-plan6').textContent,/к повторению 1/)
+ assert.ok($('#lx-plan6').nextElementSibling.contains($('#lx-quickWrite')))
+ $('#lx-lesson').value='demo1'
+ click('#lx-quickRead')
+ enter('#lx-draft','Вторая история')
+ click('#lx-exit')
+ click('#lx-quickHear')
+ assert.ok($('#lx-playClip'))
+ click('#lx-exit')
+ click('#lx-roles')
+ assert.ok($('#lx-situation'))
+ click('#lx-back')
+ click('#lx-quickRead')
+ assert.equal($('#lx-draft').value,'Вторая история')
+ assert.equal(state(),before)
+ h.close()
+ console.log('Practice shortcuts, optional routes, draft and due count OK')
+}
+run().catch(e=>{console.error(e);process.exit(1)})
