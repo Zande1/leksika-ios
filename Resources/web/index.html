@@ -1,6 +1,6 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}#backupPreview{margin:auto;width:min(92vw,430px);max-height:85vh;overflow:auto;background:var(--bg);color:var(--ink);padding:18px;border:0;border-radius:18px}
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}:is(#backupPreview,#vocabReview){margin:auto;width:min(92vw,430px);max-height:85vh;overflow:auto;background:var(--bg);color:var(--ink);padding:18px;border:0;border-radius:18px}
 #backupPreview p{margin:10px 0;line-height:1.4}
-#backupPreview::backdrop{background:#0008}
+:is(#backupPreview,#vocabReview)::backdrop{background:#0008}
 </style></head><body><title>Лексика</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -419,7 +419,7 @@ details.how summary{cursor:pointer;font-weight:600}
 <div id="lxNotice" role="status" aria-live="polite" aria-atomic="true" style="position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
 <div class="toast" id="toast" hidden></div>
 
-<link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="unified.css"><script src="ai-fold.js"></script><script src="demo.js"></script><script src="reader.js"></script><script src="glossary.js"></script><script src="lexicon.js"></script><script src="stories.js"></script><script src="text-practice.js"></script><script src="fsrs.js"></script><script src="phrases.js"></script><script src="activity.js"></script><script src="practice-focus.js"></script><script src="insights.js"></script><script src="study.js"></script><script src="studio.js"></script><script>
+<link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="unified.css"><script src="ai-fold.js"></script><script src="demo.js"></script><script src="reader.js"></script><script src="glossary.js"></script><script src="word-review.js"></script><script src="lexicon.js"></script><script src="stories.js"></script><script src="text-practice.js"></script><script src="fsrs.js"></script><script src="phrases.js"></script><script src="activity.js"></script><script src="practice-focus.js"></script><script src="insights.js"></script><script src="study.js"></script><script src="studio.js"></script><script>
 "use strict";
 /* ================= helpers ================= */
 const $=(s,r=document)=>r.querySelector(s);
@@ -1397,7 +1397,7 @@ function dashboard(queue=dueKeys()){
  $('#prefs').onclick=()=>jump('settings')
  const row=(icon,title,sub,route)=>'<button class="hub-row" data-route="'+route+'"><i>'+glyph(icon)+'</i><span><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></span>'+glyph('arrow')+'</button>'
  const progress=lesson?readPct(curLesson):0
- v.innerHTML='<div class="eyebrow">'+esc(new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}))+' · Лексика 2.0</div>'+
+ v.innerHTML='<div class="eyebrow">'+esc(new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'}))+' · Лексика 2.0.1</div>'+
  '<button class="focus-card" id="resume"><small>'+(lesson?'Чтение · '+progress+'%'+(r.rsec?' · сегодня '+StudyActivity.time(r.rsec*1000):''):'Библиотека')+'</small><strong>'+esc(lesson?.title||'Выбери текст')+'</strong><span>'+(lesson?(progress===100?'Открыть снова':progress||S.prog[curLesson]?.pos?'Продолжить':'Читать'):'К текстам')+glyph('arrow')+'</span></button>'+
  '<h2 class="section-name">Занятия</h2><div class="stack">'+
  row('grammar','Грамматика',info.title||'Курс от A1 до C2','grammar')+
@@ -1421,6 +1421,7 @@ function preferences(){
  $('#backupPrefs').onclick=exportJson
  box.insertAdjacentHTML('beforebegin','<button class="btn" id="impJson">Выбрать копию для просмотра</button>')
  $('#impJson').onclick=chooseBackup
+ if(mode==='local')WordReview.mount(box)
  $('#title').tabIndex=-1
  $('#title').focus({preventScroll:true})
  if(wordAnswers().length){
@@ -2427,7 +2428,7 @@ function setupSenses(s){
     if(senses(base).some(w=>ReaderWords.normalize(w.tr)===ReaderWords.normalize(tr))){
       error.textContent='Такой перевод уже сохранён.';return
     }
-    const k=base+'#'+Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('')
+    const k=newSenseKey(base)
     createLingq({tr,senseOf:base},{k,display:s.display,ctx},true)
     select(S.words.get(k))
   }
@@ -2448,11 +2449,15 @@ function openSheet(k,display,ctx,si,isPhrase,phList,range){
   buildSheet();paintWords();
   if(!reading?.paused&&LS.get('lx-autospeak',true))speak(sheet.display);
 }
+function newSenseKey(base){return base+'#'+Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('')}
+function initialWord(s,extra){
+  const now=Date.now();
+  return {k:s.k,w:s.display,tr:'',lemma:'',ipa:'',note:'',ctx:s.ctx,status:1,interval:0,ease:2.5,due:now,reps:0,created:now,...(s.phrase?{phrase:true}:{}),...extra};
+}
 function createLingq(extra,s=sheet,manual=false){
   if(S.words.has(s.k))return;
   if(!manual&&!autoLingq())return;
-  const now=Date.now();
-  const obj={k:s.k,w:s.display,tr:'',lemma:'',ipa:'',note:'',ctx:s.ctx,status:1,interval:0,ease:2.5,due:now,reps:0,created:now,...(s.phrase?{phrase:true}:{}),...extra};
+  const obj=initialWord(s,extra)
   saveWord(obj);bump('created');
   const sib=siblings(s.k);
   if(sib.length){
@@ -2630,6 +2635,7 @@ function updateSheet(){
   if(s.freshQA)expanded.add('Ответы ИИ')
   setHtml('shDyn',`${origin?`<div class="small muted">${origin}</div>`:''}${missing?'<div class="small muted">В словаре пока нет перевода. Впиши свой, чтобы слово появилось в карточках.</div>':''}
     ${phrases.length?'<div class="inph"><span class="label">В этом предложении</span>'+phrases.map(([en,ru])=>'<button data-act="suggestion" data-k="'+esc(en)+'"><b>'+esc(en)+'</b> — '+esc(ru)+'</button>').join('')+'</div>':''}
+    ${w?.example&&w.example!==w.ctx?`<p class="small">Пример · ${esc(w.example)}</p>`:''}
     ${AiFold.note(d.note)}
     ${sib.length?`<div class="fam"><span>Учится одной карточкой с: <b>${sib.map(x=>esc(x.w||x.k)).join(', ')}</b></span><button class="btn ghost sm" data-act="solo">Учить отдельно</button></div>`:''}
     ${could.length?`<div class="fam"><span>Учится отдельно от: <b>${could.map(x=>esc(x.w||x.k)).join(', ')}</b></span><button class="btn ghost sm" data-act="unsolo">Объединить</button></div>`:''}

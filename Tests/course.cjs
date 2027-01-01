@@ -32,7 +32,7 @@ for(const x of replies){
 }
 for(const [k,a] of [['if1.b.0','we’ll need'],['if1.a.0','doesn’t answer'],['pass.b.0','wasn’t recorded']])
  assert.equal(courseCheck(ITEMS.get('clinic.'+k),a).res,'ok',a)
-assert.equal(contexts.length,47)
+assert.equal(contexts.length,51)
 const pairChecks={
  'Does she usually work nights?':['Does she usually work at night? Yes, she does.','Does she usually works nights? Yes, she does.'],
  'Is she still working nights?':['Does she still work nights? Yes, she does.','Is she still work nights? Yes, she is.'],
@@ -94,7 +94,7 @@ for(const [i,bad] of [["I do","I'm not","So do I"],["I am","I don't","So am I"]]
  for(const a of it.ans)assert.equal(courseCheck(it,a.replace('’',"'")).res,'ok',a)
  for(const a of bad)assert.equal(courseCheck(it,a).res,'bad',a)
 }
-const contrasts={"I don’t":"I do","I’m not":"I am",'If it rains':'When it rains','if you find it':'when you find it','when the lesson ends':'if the lesson ends',because:'so',so:'because',although:'but',but:'although',a:'an',an:'a',"mustn't":"don't have to","don't have to":"mustn't",
+const contrasts={little:'a little','a few':'few',Few:'A few','a little':'little',"I don’t":"I do","I’m not":"I am",'If it rains':'When it rains','if you find it':'when you find it','when the lesson ends':'if the lesson ends',because:'so',so:'because',although:'but',but:'although',a:'an',an:'a',"mustn't":"don't have to","don't have to":"mustn't",
  'is sleeping':'sleeps','am coming':'come',takes:'is taking',know:'am knowing',
  sold:'has sold',gave:'has given','have crossed':'have cross','have performed':'has performed',
  'was painting':'painted','were sleeping':'was sleeping',unlocked:'was unlocking',put:'putted',

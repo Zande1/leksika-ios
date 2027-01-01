@@ -21,7 +21,7 @@ async function test(){
  const host=open('index.html')
  await tick()
  assert(host.$('#resume'))
- assert(host.$('.eyebrow').textContent.includes('2.0'))
+ assert(host.$('.eyebrow').textContent.includes('2.0.1'))
  assert(host.$('#resume').textContent.includes('Первый день'))
  host.$('#gramTab').click()
  await tick()

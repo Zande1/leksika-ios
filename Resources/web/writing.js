@@ -31,13 +31,84 @@ const Writing=(()=>{
    ['В самой длинной фразе около '+longest+' слов',criteria[3][3],hits]
   ]
  }
+ function suggestions(hits){
+  return (hits||[]).map(h=>'<details><summary>Проверь «'+esc(h.part)+'»</summary><p>Возможно, подойдёт «'+esc(h.fix)+'». '+esc(Coach.forms[h.code][1])+'</p></details>').join('')
+ }
+ const shownFromWriting=new Set()
+ function writingExercise(hit,preferred){
+  const it=ITEMS.get(preferred),u=UNIT(it.u),recent=[...(S.recentGrammar||[]),...shownFromWriting]
+  const row={it,u,key:skillKey(it),cause:hit.code,h:[]}
+  const candidates=negativeTargets[hit.code]||clinicQueue([row],u.list.length)
+  const pool=candidates.filter(id=>{
+   const task=ITEMS.get(id)
+   if(!['gap','tr'].includes(task.t))return false
+   if(negativeFocus(id))return !task.ans.some(a=>canon(a)===canon(hit.fix))
+   const prep=hit.code==='duration'?'for':'since'
+   return task.ans.some(a=>a.split(' ').includes(prep))
+  })
+  const fresh=pool.filter(id=>!S.items[id]&&!recent.includes(id))
+  if(fresh.length)return {id:fresh.includes(preferred)?preferred:fresh[0]}
+  // Rotate familiar prompts using the existing recent-history order.
+  pool.sort((a,b)=>recent.lastIndexOf(a)-recent.lastIndexOf(b))
+  return {id:pool[0]||preferred,repeat:true}
+ }
+ function bindLocal(field){
+  const button=$('#fwLocal'),box=$('#fwHints')
+  function reset(){
+   button.disabled=!field.value.trim()
+   box.replaceChildren()
+  }
+  reset()
+  field.addEventListener('input',reset)
+  button.onclick=()=>{
+   if(!field.value.trim())return reset()
+   const hits=Coach.scan(field.value)
+   box.innerHTML=hits.length?'Проверь по смыслу. Это возможные правки.'+suggestions(hits):
+    'По знакомым шаблонам замечаний нет. Другие ошибки возможны.'
+   box.querySelectorAll('details').forEach((note,i)=>{
+    const code=hits[i].code
+    const preferred={duration:'forsince.28',start:'forsince.31',negState:'clinic.pcps.c.9',negProcess:'clinic.pcps.a.4'}[code]
+    if(!preferred)return
+    const exercise=writingExercise(hits[i],preferred)
+    const [id,key]=Coach.forms[code][2].split('.')
+    const unit=UNIT(id),rule=unit?.rules[key]
+    if(!rule)return
+    const panel=document.createElement('details')
+    panel.innerHTML='<summary>Разобрать правило</summary><strong>'+esc(unit.en)+'</strong><p>'+esc(rule[S.lang]||rule.ru)+'</p><button type="button" class="btn">К черновику</button>'
+    panel.querySelector('button').onclick=()=>{
+     panel.open=false
+     field.focus()
+     field.scrollIntoView?.({block:'center'})
+    }
+    const practice=document.createElement('button')
+    practice.className='btn'
+    practice.textContent=exercise.repeat?'Повторить знакомое задание':'Потренировать'
+    practice.onclick=()=>{
+     const source=view.arg,text=field.value
+     shownFromWriting.delete(exercise.id)
+     shownFromWriting.add(exercise.id)
+     saveNow()
+     startSession({kind:'extra',q:[exercise.id],backToDraft(){
+      unitPane='write'
+      go('unit',source)
+      const draft=$('#fw')
+      if(draft.value===text)$('#fwLocal').click()
+      draft.focus()
+      draft.scrollIntoView?.({block:'center'})
+     }})
+    }
+    panel.append(practice)
+    note.append(panel)
+   })
+  }
+ }
  function inspect(w){
   const rows=observations(w)
   return '<h2>Самопроверка</h2><p class="small muted">Это ориентиры для правки. По длине текста, числу абзацев и повторам нельзя определить балл IELTS.</p>'+
    criteria.map(([code,title,en],i)=>{
     const [metric,advice,hits]=rows[i]
     return '<section class="criterion"><h3>'+title+'</h3><small lang="en">'+en+'</small><b>'+esc(metric)+'</b><p>'+advice+'</p>'+
-     (hits||[]).map(h=>'<details><summary>Проверь «'+esc(h.part)+'»</summary><p>Возможно, подойдёт «'+esc(h.fix)+'». '+esc(Coach.forms[h.code][1])+'</p></details>').join('')+
+     suggestions(hits)+
      '<label><input type="checkbox" data-review="'+code+'" '+(w.reviewed?.includes(code)?'checked':'')+'> Проверено</label></section>'
    }).join('')+'<button class="btn big" id="saveSelf">В историю без оценки</button>'
  }
@@ -214,5 +285,5 @@ const Writing=(()=>{
   topic.onchange()
   return box
  }
- return {messagePanel,editor,bind,report,parse,observations,prompt}
+ return {bindLocal,messagePanel,editor,bind,report,parse,observations,prompt}
 })()

@@ -75,7 +75,7 @@ const beVariations=[
  ['You ___ right about the price.','You ___ early today.','You ___ very kind.']
 ]
 function variantFor(base,s){
- if(s.kind==='test'||base.negativeGap||base.questionPair||negativeFocus(base.id))return base
+ if(s.backToDraft||s.kind==='test'||base.negativeGap||base.questionPair||negativeFocus(base.id))return base
  const retries=s.tried.has(base.id),review=s.kind==='review'||s.kind==='extra'
  const times=(S.items[base.id]?.r||0)+(S.items[base.id]?.w||0)
  let item=base

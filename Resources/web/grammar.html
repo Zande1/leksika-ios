@@ -1049,7 +1049,9 @@ function renderUnit(){
   if(u.fw)h+=`<span class="task">Свободное письмо · в прогресс не идёт</span>
     <div class="panel"><div>${esc(u.fw[S.lang]||u.fw.ru)}</div>
     <textarea class="inp" id="fw" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Пиши по-английски, своими словами">${esc((S.free[u.id]||{}).t||'')}</textarea>
-    <div class="small muted">Сохраняется само.${canClaude()?'':' Здесь нет автопроверки: текст можно выгрузить на разбор в «Статистике».'}</div>
+    <div class="small muted">Черновик сохраняется автоматически. Подсказки на устройстве охватывают лишь часть ошибок.</div>
+    <button type="button" class="btn" id="fwLocal" aria-controls="fwHints">Проверить на устройстве</button>
+    <div id="fwHints" role="status" style="overflow-wrap:anywhere"></div>
     ${canClaude()?'<button class="btn" id="fwCheck">Проверить с Claude</button>':''}<div id="fwFb">${AiFold.text(S.free[u.id]?.fb)}</div></div>`;
   h+=speakPanel(u);
   $('#view').innerHTML=h;
@@ -1086,6 +1088,7 @@ ${bookText()}`);
     b.disabled=false;b.textContent='Спросить Claude'});
   bindSpeak(u);
   const fw=$('#fw');if(fw)fw.oninput=()=>{const t=fw.value;if(t.trim())S.free[u.id]={...(S.free[u.id]||{}),t,at:dayKey()};else delete S.free[u.id];save()};
+  if(fw)Writing.bindLocal(fw)
   $('#fwCheck')&&($('#fwCheck').onclick=async()=>{const txt=fw.value.trim();if(!txt){fw.focus();return}const b=$('#fwCheck'),box=$('#fwFb');b.disabled=true;b.innerHTML='<span class="spin"></span> Жду Claude…';
     try{const fb=await askClaude(`Ты преподаватель английского. Ученик (родной язык русский, уровень ${CEFRL(u.lv)}) прошёл тему «${u.en}» (${u.ru}) и выполнил свободное задание: «${(u.fw&&u.fw.ru)||''}».
 Его текст:
@@ -1393,7 +1396,7 @@ function renderSession(){
   $('#view').innerHTML=h;
   $('#quit').onclick=()=>{
     if(s.kind==='test'&&!s.quitArm){s.quitArm=true;tip('Выйти из теста? Результат не сохранится. Нажми крестик ещё раз, чтобы выйти.',4500);return}
-    saveNow();const k=s.kind,u=s.unit;session=null;k==='step'?go('unit',u):k==='test'?go('course'):go('review')};
+    saveNow();if(s.backToDraft)return s.backToDraft();const k=s.kind,u=s.unit;session=null;k==='step'?go('unit',u):k==='test'?go('course'):go('review')};
   const task=$('#view .task');task.tabIndex=-1;task.focus({preventScroll:true});
   addRuleHelp(it,s);const cb=$('#checkBtn');cb.onclick=submit;
   if(mode==='mc')document.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{if(s.state.done)return;s.state.pick=+b.dataset.i;document.querySelectorAll('.opt').forEach(x=>x.setAttribute('aria-pressed',x===b));cb.disabled=false});
@@ -1528,9 +1531,9 @@ function renderSummary(){
     <div style="font-size:44px;font-weight:800;letter-spacing:-.02em">${n?Math.round(100*s.right/n):0}%</div>
     <div class="muted">верно с первой попытки: ${s.right} из ${n}${s.typos?' · помарок: '+s.typos:''} · ${elapsed}</div>${extra}
     <div class="small muted">${s.kind==='review'?(reviewPlan().ids.length?'Наступил срок новых заданий: '+reviewPlan().ids.length:'Обязательная очередь завершена') :s.kind==='extra'?'Дополнительная практика завершена':s.wrong?'Задания с ошибками вернутся в повторении уже завтра.':'Эти задания вернутся в повторении через день, потом через три, через неделю.'}</div></div>
-    <button class="btn primary big" id="doneBtn">${s.kind==='review'?'К обзору повторений':'Продолжить'}</button>`;
+    <button class="btn primary big" id="doneBtn">${s.backToDraft?'К черновику':s.kind==='review'?'К обзору повторений':'Продолжить'}</button>`;
   $('#doneBtn').focus({preventScroll:true});
-  clinicTransfer(s);$('#doneBtn').onclick=()=>{const k=s.kind,u=s.unit;session=null;k==='step'?go('unit',u):go('review')};
+  clinicTransfer(s);$('#doneBtn').onclick=()=>{if(s.backToDraft)return s.backToDraft();const k=s.kind,u=s.unit;session=null;k==='step'?go('unit',u):go('review')};
 }
 
 </script><script src="course-data.js"></script><script src="course-engine.js"></script><script src="coach.js"></script><script src="writing.js"></script><script src="speaking.js"></script><script src="clinic.js"></script><script src="prep-data.js"></script><script src="prepositions.js"></script><script src="placement.js"></script><script src="course-ui.js"></script><script>initCourseClock();render()</script></body></html>

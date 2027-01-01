@@ -191,6 +191,18 @@ clinicDrills['pcps.c'].push(
   "We do not understand|We don't understand",'gap','Почему вы просите показать, как настроить таймер?',
   'We do not understand или We don’t understand. Речь о том, что инструкция непонятна. С we нужен do, а не are перед understand.']
 )
+for(const [rule,scene,line,answers,hint,why] of [
+ ['a','Передай смысл «ещё есть несколько свободных мест» с акцентом на то, что места есть.','There are ___ seats left, so the three of us can still travel together.','a few|several|some','Места можно пересчитать. Их хватает или нет?','A few seats — несколько мест есть. Few смещает акцент на то, как мало мест осталось, даже если их хватает.'],
+ ['c','Передай смысл «записалось слишком мало учеников» с акцентом на нехватке.','___ students signed up, so the school cancelled the course.','Few|Very few|Too few|So few|Hardly any|Almost no|Not enough|Not many|Barely any|Only a few','Что объясняет отмену курса?','Few students — мало учеников. A few сообщило бы, что несколько человек записались, без акцента на нехватке.'],
+ ['b','Передай смысл «у меня ещё есть немного денег» с акцентом на том, что кое-что осталось.','I have ___ money left, enough to buy Mum a book.','a little|a bit of|a little bit of|some|a small amount of','Можно ли пересчитать money так же, как монеты?','A little money — немного денег есть, на книгу хватает. Little подчёркивает нехватку. Считать можно монеты, а money неисчисляемое.']
+]){
+ clinicDrills['afew.'+rule]=[[scene+' Впиши слово или выражение количества.\n'+line,answers,'gap',hint,why]]
+}
+clinicDrills['afew.c'].push([
+ 'Передай смысл «у нас осталось слишком мало денег» с акцентом на нехватке. Впиши слово или выражение количества.\nWe have ___ money left, so we can’t afford to fix the car this month.',
+ 'little|very little|too little|so little|hardly any|almost no|not enough|not much|only a little|barely any','gap','Что нужно подчеркнуть — наличие денег или их нехватку?',
+ 'Too little money — денег недостаточно. Little тоже подчёркивает нехватку. A little грамматически возможно даже при отказе от ремонта, но означает «немного есть». Only a little — «всего немного», с акцентом на нехватке.'
+])
 for(const [key,rows] of Object.entries(clinicDrills)){
  const [u,rule]=key.split('.'),unit=UNIT(u)
  rows.forEach(([q,a,t='gap',contextHint,contextWhy,pair],i)=>{
@@ -202,6 +214,8 @@ for(const [key,rows] of Object.entries(clinicDrills)){
   ITEMS.set(id,it);unit.list.push(it);unit.steps.at(-1).push(id);NPRACT++
  })
 }
+// Ever since emphasises the same starting point. Keep since as the model answer.
+for(const n of [6,13,27,31,39])ITEMS.get("forsince."+n).ans.push("ever since")
 function refine(key,ru,en){
  const [id,r]=key.split('.')
  Object.assign(UNIT(id).rules[r],{ru,en})
