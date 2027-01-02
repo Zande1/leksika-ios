@@ -2260,8 +2260,8 @@ function openRange(i,j){
  const word=spans[i],token=++tapId
  wordEntry(word)
  const r=rangeInfo(i,j)
- function show(translations){
-  if(token===tapId&&word.isConnected&&word===spans[i])openSheet(r.k,r.disp,r.ctx,r.si,r.phrase,r.ph,r.range,translations)
+ function show(translations,cacheNote){
+  if(token===tapId&&word.isConnected&&word===spans[i])openSheet(r.k,r.disp,r.ctx,r.si,r.phrase,r.ph,r.range,translations,cacheNote)
  }
  if(i===j)BookTools.lookup(pages[pageIdx].from+i,r.k,show)
  else show()
@@ -2454,7 +2454,7 @@ function setupSenses(s){
     select(S.words.get(k))
   }
 }
-function openSheet(k,display,ctx,si,isPhrase,phList,range,translations){
+function openSheet(k,display,ctx,si,isPhrase,phList,range,translations,cacheNote){
   tapId++
   if(!k)return;
   if(sheet)closeSheet();
@@ -2466,6 +2466,7 @@ function openSheet(k,display,ctx,si,isPhrase,phList,range,translations){
   const cached=wordAnswers().find(r=>r.key===key)
   if(AiFold.has(cached?.answer))sheet.explain=cached.answer
   if(Array.isArray(cached?.qa))sheet.qa=cached.qa.filter(x=>AiFold.has(x?.q)&&AiFold.has(x.a))
+  sheet.cacheNote=cacheNote
   if(translations)sheet.bookTranslations=translations;
   else if(!w&&!sheet.lookup&&canTr())fetchLookup();
   else if(!w&&statusOf(k)===0)createLingq(sheet.lookup||{});
@@ -2587,7 +2588,7 @@ function buildSheet(){
       <div id="senseError" role="alert"></div>
       <div class="row"><button class="btn" id="senseCancel">Отмена</button><button class="btn primary" id="senseSave">Сохранить</button></div>
     </div>
-    <div id="sheetMain"><div id="shMeta"></div><div id="shSenses"></div>
+    <div id="sheetMain">${s.cacheNote?'<div class="small muted">'+esc(s.cacheNote)+'</div>':''}<div id="shMeta"></div><div id="shSenses"></div>
     <div class="field"><label for="trInput">${S.words.get(s.k)?.tr?'Уточнить перевод':'Перевод'}</label><textarea id="trInput" rows="1" autocomplete="off" enterkeyhint="done"></textarea></div>
     <div id="shDyn" style="display:flex;flex-direction:column;gap:10px"></div>
     <div class="field"><label>Уровень</label><div class="levels" id="shLv">${[1,2,3,4,5].map(n=>`<button data-lv="${n}">${n===5?'✓':n}</button>`).join('')}<button data-lv="-1" title="Имя, число, не учить">Игнор</button></div>

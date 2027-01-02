@@ -3,18 +3,20 @@ const BookTools=(()=>{
  function prepare(id){
   active=null
   const course=S.lessons.get(id)?.courseId
-  if(!course||(!BookReview.nativeFiles()&&(!window.indexedDB||!window.crypto?.subtle)))return
+  if(!course)return
   const book=bookList().get(course)
   const state=active={id,words:null}
-  state.ready=BookCache.chapter(book,id).then(words=>state.words=words).catch(()=>state.words=new Map())
+  state.ready=BookCache.chapter(book,id).then(words=>state.words=words).catch(()=>{state.failed=true})
  }
  function lookup(index,key,show){
   const state=active
   if(!state||state.id!==curLesson)return show()
   function finish(){
    if(active!==state)return
+   if(state.failed)return show(null,"Кэш книги недоступен")
    const row=state.words.get(index)
-   show(row?.word===key?row.translations:null)
+   if(row?.word===key)return show(row.translations)
+   show(null,row?"Кэш книги недоступен":"Нет перевода в кэше книги")
   }
   if(state.words)finish()
   else state.ready.then(finish)
@@ -23,6 +25,7 @@ const BookTools=(()=>{
   const el=document.createElement('details')
   el.className='panel'
   el.innerHTML='<summary>Переводы книги · офлайн</summary><p>Скачай JSON и передай его ИИ вручную. Если ответ не помещается, попроси обработать часть порций и вернуть остальные отдельным файлом. Попроси выполнить инструкцию внутри и вернуть файл JSON. Файл содержит текст выбранных глав.</p>'+
+    '<p id="bcCoverage" role="status"></p>'+
     '<button class="btn sm" id="bcAll">Снять выбор</button><div style="max-height:28vh;overflow:auto" id="bcList"></div>'+
     '<div class="row"><button class="btn" id="bcExport">Скачать главы</button><button class="btn" id="bcImport">Открыть ответ</button></div>'+
     '<input type="file" accept=".json,application/json" id="bcFile" hidden><div role="status" id="bcInfo"></div><div class="row" id="bcActions" hidden><button class="btn" id="bcCancel">Отмена</button><button class="btn primary" id="bcApply">В кэш книги</button></div>'
@@ -36,6 +39,28 @@ const BookTools=(()=>{
    $('#bcList').append(label)
    return input
   })
+  const status=$('#bcCoverage')
+  let check=0
+  async function refresh(){
+   const ticket=++check
+   status.textContent='Проверяю кэш книги…'
+   for(const box of boxes)box.parentNode.querySelector('small')?.remove()
+   try{
+    const counts=await BookCache.coverage(book)
+    if(ticket!==check||!el.isConnected)return
+    let hits=0,total=0
+    book.lessons.forEach(([id],i)=>{
+     const c=counts.get(id)
+     hits+=c.covered
+     total+=c.total
+     const note=document.createElement('small')
+     note.textContent=' · '+c.covered+' из '+c.total
+     boxes[i].parentNode.append(note)
+    })
+    status.textContent='В кэше всей книги: '+hits+' из '+total+' словоупотреблений'
+   }catch{if(ticket===check)status.textContent='Кэш книги недоступен'}
+  }
+  el.ontoggle=()=>{if(el.open)refresh()}
   const all=$('#bcAll')
   el.onchange=()=>all.textContent=boxes.every(b=>b.checked)?'Снять выбор':'Выбрать все'
   all.onclick=()=>{const on=!boxes.every(b=>b.checked);boxes.forEach(b=>b.checked=on);el.onchange()}
@@ -69,6 +94,7 @@ const BookTools=(()=>{
     example.textContent='Из файла: '+r.samples.join(' · ')
     info.append(example)
    }
+   if(write)refresh()
    actions.hidden=write||!r.added
    if(actions.hidden)raw=null
   }

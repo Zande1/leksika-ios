@@ -68,6 +68,20 @@ const BookCache=(()=>{
    }
    return {added,samples,conflicts:sum('conflicts'),covered:sum('covered'),total:sum('total')}
   },
+  async coverage(book){
+   const codec=await BookReview.open(book),rows=[]
+   const chapters=new Map(book.lessons.map(([id])=>[id,{covered:0,total:0}]))
+   for await(const {chapter,revision,packet,contexts} of codec.packets()){
+    const stats=chapters.get(chapter)
+    stats.total+=contexts.reduce((n,c)=>n+c.words.length,0)
+    rows.push({revision,packet,stats})
+   }
+   if(rows.length){
+    const sizes=new Map((await batch(rows,false)).map(r=>[r.packet,r.covered]))
+    for(const row of rows)row.stats.covered+=sizes.get(row.packet)
+   }
+   return chapters
+  },
   async chapter(book,id){
    const codec=await BookReview.open(book),rows=[],words=new Map()
    for await(const p of codec.packets([id]))rows.push({packet:p.packet,revision:p.revision})
