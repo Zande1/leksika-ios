@@ -1,7 +1,7 @@
 {
   "name": "leksika-ios-web-tests",
   "private": true,
-  "version": "2.0.1",
+  "version": "2.0.3",
   "scripts": {
     "test": "node Tests/glossary.cjs && node Tests/word-index.cjs && node Tests/course.cjs && node Tests/persistence.cjs && node Tests/studio.cjs && node Tests/practice.cjs && node Tests/history.cjs && node Tests/integration.cjs && node Tests/meaning.cjs && node Tests/reader.cjs && node Tests/vocabulary.cjs && node Tests/text-practice.cjs && node Tests/stories.cjs && node Tests/storage.cjs && node Tests/time.cjs && node Tests/time-screens.cjs && node Tests/time-days.cjs && node Tests/time-sync.cjs && node Tests/speech.cjs && node Tests/grammar-speech.cjs && node Tests/continuous.cjs && node Tests/prepositions.cjs && node Tests/insights.cjs && node Tests/reading-review.cjs && node Tests/placement.cjs && node Tests/reader-pause.cjs && node Tests/reader-engine.cjs && node Tests/reader-word.cjs",
     "index": "node Tests/word-index.cjs --write && node Tests/glossary.cjs --write",
