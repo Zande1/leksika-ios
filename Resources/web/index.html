@@ -2266,10 +2266,19 @@ function openRange(i,j){
  if(i===j)BookTools.lookup(pages[pageIdx].from+i,r.k,show)
  else show()
 }
+// A restored word can match :focus-visible even after a finger tap.
+function readerInput(mode){
+  const box=document.getElementById('text')
+  if(box)box.dataset.input=mode
+}
+document.addEventListener('pointerdown',()=>readerInput('pointer'),true)
+document.addEventListener('keydown',e=>{
+  if(['Tab','ArrowLeft','ArrowRight','Enter',' '].includes(e.key))readerInput('keyboard')
+},true)
 function attachSelection(box){
   box.addEventListener('focusin',e=>{
     const word=e.target.closest('.w')
-    if(!word||!word.matches(':focus-visible'))return
+    if(box.dataset.input!=='keyboard'||!word||!word.matches(':focus-visible'))return
     const r=word.getBoundingClientRect()
     const bottom=Math.min($('#wordHelp').getBoundingClientRect().top||innerHeight,$('#player').getBoundingClientRect().top||innerHeight)
     if(r.top<readingEdge()+4||r.bottom>bottom-4)word.scrollIntoView?.({block:'center'})
