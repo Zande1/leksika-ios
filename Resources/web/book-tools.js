@@ -1,12 +1,17 @@
 const BookTools=(()=>{
  let active
+ const writing=new Map()
+ async function afterWrites(id){
+  const pending=writing.get(id)
+  if(pending)await Promise.allSettled([...pending])
+ }
  function prepare(id){
   active=null
   const course=S.lessons.get(id)?.courseId
   if(!course)return
   const book=bookList().get(course)
   const state=active={id,words:null}
-  state.ready=BookCache.chapter(book,id).then(words=>state.words=words).catch(()=>{state.failed=true})
+  state.ready=afterWrites(course).then(()=>BookCache.chapter(book,id)).then(words=>state.words=words).catch(()=>{state.failed=true})
  }
  function lookup(index,key,show){
   const state=active
@@ -46,6 +51,7 @@ const BookTools=(()=>{
    status.textContent='Проверяю кэш книги…'
    for(const box of boxes)box.parentNode.querySelector('small')?.remove()
    try{
+    await afterWrites(book.id)
     const counts=await BookCache.coverage(book)
     if(ticket!==check||!el.isConnected)return
     let hits=0,total=0
@@ -85,7 +91,24 @@ const BookTools=(()=>{
   $('#bcImport').onclick=()=>{reset();file.value='';file.click()}
   $('#bcCancel').onclick=reset
   async function review(write){
-   const r=await BookCache.review(book.id,raw,write)
+   const task=BookCache.review(book.id,raw,write)
+   let r
+   if(write){
+    const pending=writing.get(book.id)||new Set()
+    writing.set(book.id,pending)
+    pending.add(task)
+    info.textContent='Сохраняю и проверяю запись…'
+    try{r=await task}
+    catch(e){
+     const message='Запись не подтверждена. '+(e.name==='Error'?e.message:'')+' Повторно открой тот же файл — дубликатов не будет.'
+     if(!el.isConnected)toast(message)
+     throw Error(message)
+    }finally{
+     pending.delete(task)
+     if(!pending.size)writing.delete(book.id)
+     if(el.isConnected)refresh()
+    }
+   }else r=await task
    info.textContent=(write?'Сохранено: ':'Будет добавлено: ')+r.added+
     '. Покрытие присланных порций после объединения: '+r.covered+' из '+r.total+
     '. Конфликты: '+r.conflicts+'. Сохранённые варианты остаются. Словарь не меняется.'
@@ -94,7 +117,7 @@ const BookTools=(()=>{
     example.textContent='Из файла: '+r.samples.join(' · ')
     info.append(example)
    }
-   if(write)refresh()
+   if(write)info.textContent+=" Запись проверена."
    actions.hidden=write||!r.added
    if(actions.hidden)raw=null
   }

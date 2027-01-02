@@ -28,9 +28,14 @@ const BookCache=(()=>{
   if(rows.length&&BookReview.nativeFiles()){
    const revision=rows[0].revision
    if(!revision||rows.some(r=>r.revision!==revision))throw Error('Разные версии книги')
-   const packets=Object.fromEntries(rows.map(r=>[r.packet,Object.fromEntries(r.entries||[])]))
+   const packets=Object.fromEntries(rows.map(r=>[r.packet,Object.fromEntries(write&&r.entries||[])]))
    const text=JSON.stringify(packets)
-   const previous=JSON.parse(await NB.call('bookFiles',{revision,text,write},60000))
+   let previous
+   try{
+    previous=JSON.parse(await NB.call('bookFiles',{revision,text,write},60000))
+   }catch(e){
+    throw Error(e?.code==='timeout'?'Кэш книги не ответил вовремя.':'Не удалось открыть или записать кэш книги.')
+   }
    return rows.map(r=>combine(r,new Map(Object.entries(previous[r.packet]).map(([i,v])=>[Number(i),v]))))
   }
   const db=await connect()
@@ -57,6 +62,20 @@ const BookCache=(()=>{
    const book=bookList().get(id),codec=await BookReview.open(book)
    const rows=await codec.validateBundle(raw)
    const result=await batch(rows,write)
+   if(write){
+    // A merge returns the expected snapshot. Verify via a separate, read-only
+    // request without combining the proposed answers into the disk result.
+    const disk=await batch(rows.map(({packet,revision})=>({packet,revision})),false)
+    const byPacket=new Map(disk.map(r=>[r.packet,r.entries]))
+    for(const r of result){
+     const actual=byPacket.get(r.packet)
+     for(const [id,value] of r.entries){
+      const found=actual?.get(id)
+      if(found?.word!==value.word||JSON.stringify(found.translations)!==JSON.stringify(value.translations))
+       throw Error('Переводы не совпали при чтении из хранилища.')
+     }
+    }
+   }
    const sum=k=>result.reduce((n,r)=>n+r[k],0)
    const added=sum('added'),samples=[]
    for(const r of rows){
